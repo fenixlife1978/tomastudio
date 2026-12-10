@@ -1,0 +1,720 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AudioSettings,
+  CaptureSourceInfo,
+  FrameRatePreset,
+  RecordedClip,
+  RecordingStatus,
+  ResolutionPreset,
+  SourceSurface,
+} from '../types/recorder';
+import {
+  buildDisplayMediaOptions,
+  composeRecordingStream,
+  getSupportedMimeType,
+  sanitizeFilename,
+} from '../utils/media';
+
+export interface MicDevice {
+  deviceId: string;
+  label: string;
+}
+
+export function useScreenRecorder() {
+  const [status, setStatus] = useState<RecordingStatus>('idle');
+  const [surface, setSurface] = useState<SourceSurface>('monitor');
+  const [resolution, setResolution] = useState<ResolutionPreset>('1080p');
+  const [frameRate, setFrameRate] = useState<FrameRatePreset>(60);
+  const [countdownEnabled, setCountdownEnabled] = useState<boolean>(true);
+  const [countdownValue, setCountdownValue] = useState<number>(0);
+
+  const [audioSettings, setAudioSettings] = useState<AudioSettings>({
+    enabled: true,
+    systemAudio: true,
+    microphone: false,
+    micDeviceId: 'default',
+  });
+
+  const [micDevices, setMicDevices] = useState<MicDevice[]>([]);
+  const [audioLevel, setAudioLevel] = useState<number>(0);
+  const [sourceInfo, setSourceInfo] = useState<CaptureSourceInfo | null>(null);
+  const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
+
+  const [elapsedMs, setElapsedMs] = useState<number>(0);
+  const [clips, setClips] = useState<RecordedClip[]>([]);
+  const [activeClipId, setActiveClipId] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const screenStreamRef = useRef<MediaStream | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<BlobPart[]>([]);
+  const audioCleanupRef = useRef<(() => void) | null>(null);
+  const meterCleanupRef = useRef<(() => void) | null>(null);
+
+  const statusRef = useRef<RecordingStatus>(status);
+  statusRef.current = status;
+
+  const timerIntervalRef = useRef<number | null>(null);
+  const countdownTimerRef = useRef<number | null>(null);
+  const accumulatedMsRef = useRef<number>(0);
+  const segmentStartRef = useRef<number>(0);
+  const takeCounterRef = useRef<number>(1);
+  const clipsRef = useRef<RecordedClip[]>(clips);
+  clipsRef.current = clips;
+
+  const refreshMicDevices = useCallback(async () => {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const inputs = devices
+        .filter((d) => d.kind === 'audioinput')
+        .map((d, index) => ({
+          deviceId: d.deviceId,
+          label: d.label || `Micrófono ${index + 1}`,
+        }));
+      setMicDevices(inputs);
+    } catch {
+      // Ignore enumerateDevices errors when permissions aren't granted yet
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshMicDevices();
+    const md = navigator.mediaDevices;
+    if (!md?.addEventListener) return;
+    const handleDeviceChange = () => {
+      void refreshMicDevices();
+    };
+    md.addEventListener('devicechange', handleDeviceChange);
+    return () => {
+      md.removeEventListener('devicechange', handleDeviceChange);
+    };
+  }, [refreshMicDevices]);
+
+  const stopMeter = useCallback(() => {
+    if (meterCleanupRef.current) {
+      meterCleanupRef.current();
+      meterCleanupRef.current = null;
+    }
+    setAudioLevel(0);
+  }, []);
+
+  const startMeterFromAnalyser = useCallback(
+    (analyser: AnalyserNode) => {
+      stopMeter();
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      let rafId = 0;
+      let active = true;
+
+      const tick = () => {
+        if (!active) return;
+        analyser.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          sum += dataArray[i];
+        }
+        const avg = sum / dataArray.length;
+        const normalized = Math.min(100, Math.round((avg / 140) * 100));
+        setAudioLevel(normalized);
+        rafId = window.requestAnimationFrame(tick);
+      };
+      rafId = window.requestAnimationFrame(tick);
+
+      meterCleanupRef.current = () => {
+        active = false;
+        window.cancelAnimationFrame(rafId);
+      };
+    },
+    [stopMeter]
+  );
+
+  const stopMicStream = useCallback(() => {
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+    }
+  }, []);
+
+  const acquireMicStream = useCallback(
+    async (deviceId: string): Promise<MediaStream | null> => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setErrorMessage('Tu navegador no admite captura de micrófono.');
+        return null;
+      }
+      stopMicStream();
+      try {
+        const audioConstraint: MediaTrackConstraints =
+          deviceId && deviceId !== 'default'
+            ? {
+                deviceId: { exact: deviceId },
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+              }
+            : {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+              };
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: audioConstraint,
+          video: false,
+        });
+        micStreamRef.current = stream;
+        void refreshMicDevices();
+        return stream;
+      } catch (err) {
+        const name = err instanceof DOMException ? err.name : '';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          setErrorMessage(
+            'Permiso de micrófono denegado. Puedes grabar sin micrófono o habilitar el permiso en tu navegador.'
+          );
+        } else {
+          setErrorMessage('No se pudo conectar al micrófono seleccionado.');
+        }
+        return null;
+      }
+    },
+    [refreshMicDevices, stopMicStream]
+  );
+
+  // Live audio level meter when mic or screen audio is active outside active recording
+  useEffect(() => {
+    if (status === 'recording' || status === 'paused') return;
+
+    if (!audioSettings.enabled) {
+      stopMeter();
+      stopMicStream();
+      return;
+    }
+
+    let cancelled = false;
+    let localCleanup: (() => void) | null = null;
+
+    const setupPreviewMeter = async () => {
+      const tracks: MediaStreamTrack[] = [];
+
+      if (audioSettings.systemAudio && screenStreamRef.current) {
+        tracks.push(...screenStreamRef.current.getAudioTracks());
+      }
+
+      if (audioSettings.microphone) {
+        if (!micStreamRef.current) {
+          const mic = await acquireMicStream(audioSettings.micDeviceId);
+          if (cancelled) return;
+          if (mic) tracks.push(...mic.getAudioTracks());
+        } else {
+          tracks.push(...micStreamRef.current.getAudioTracks());
+        }
+      } else {
+        stopMicStream();
+      }
+
+      if (cancelled || tracks.length === 0) {
+        stopMeter();
+        return;
+      }
+
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const ctx = new AudioCtx();
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.75;
+        const src = ctx.createMediaStreamSource(new MediaStream(tracks));
+        src.connect(analyser);
+        startMeterFromAnalyser(analyser);
+
+        localCleanup = () => {
+          stopMeter();
+          try {
+            src.disconnect();
+            void ctx.close();
+          } catch {
+            // ignore
+          }
+        };
+      } catch {
+        stopMeter();
+      }
+    };
+
+    void setupPreviewMeter();
+
+    return () => {
+      cancelled = true;
+      if (localCleanup) localCleanup();
+    };
+  }, [
+    audioSettings.enabled,
+    audioSettings.systemAudio,
+    audioSettings.microphone,
+    audioSettings.micDeviceId,
+    previewStream,
+    status,
+    acquireMicStream,
+    startMeterFromAnalyser,
+    stopMeter,
+    stopMicStream,
+  ]);
+
+  const stopTimer = useCallback(() => {
+    if (timerIntervalRef.current !== null) {
+      window.clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+  }, []);
+
+  const clearCountdown = useCallback(() => {
+    if (countdownTimerRef.current !== null) {
+      window.clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+    setCountdownValue(0);
+  }, []);
+
+  const releaseScreenStream = useCallback(() => {
+    if (screenStreamRef.current) {
+      screenStreamRef.current.getTracks().forEach((t) => {
+        t.onended = null;
+        t.stop();
+      });
+      screenStreamRef.current = null;
+    }
+    setPreviewStream(null);
+    setSourceInfo(null);
+  }, []);
+
+  const stopRecordingInternal = useCallback(() => {
+    stopTimer();
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      if (recorder.state === 'recording') {
+        accumulatedMsRef.current += Date.now() - segmentStartRef.current;
+      }
+      recorder.stop();
+    }
+  }, [stopTimer]);
+
+  const selectSource = useCallback(
+    async (overrideSurface?: SourceSurface): Promise<MediaStream | null> => {
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        setErrorMessage(
+          'Tu navegador no admite la API de captura de pantalla (getDisplayMedia).'
+        );
+        return null;
+      }
+
+      const targetSurface = overrideSurface ?? surface;
+      if (overrideSurface) {
+        setSurface(overrideSurface);
+      }
+
+      setErrorMessage(null);
+      setStatus('selecting');
+
+      try {
+        const wantSysAudio = audioSettings.enabled && audioSettings.systemAudio;
+        const options = buildDisplayMediaOptions(
+          targetSurface,
+          resolution,
+          frameRate,
+          wantSysAudio
+        );
+        const stream = await navigator.mediaDevices.getDisplayMedia(options);
+
+        // Replace any previous screen stream cleanly
+        releaseScreenStream();
+
+        const videoTrack = stream.getVideoTracks()[0];
+        if (!videoTrack) {
+          stream.getTracks().forEach((t) => t.stop());
+          setStatus('idle');
+          setErrorMessage('No se detectó señal de video en la fuente seleccionada.');
+          return null;
+        }
+
+        const settings = videoTrack.getSettings() as MediaTrackSettings & {
+          displaySurface?: string;
+        };
+        const detectedSurface: CaptureSourceInfo['surface'] =
+          settings.displaySurface === 'monitor' ||
+          settings.displaySurface === 'window' ||
+          settings.displaySurface === 'browser'
+            ? settings.displaySurface
+            : targetSurface;
+
+        const labelMap: Record<CaptureSourceInfo['surface'], string> = {
+          monitor: 'Pantalla completa',
+          window: 'Ventana de aplicación',
+          browser: 'Pestaña del navegador',
+          unknown: 'Fuente de pantalla',
+        };
+
+        setSourceInfo({
+          label: videoTrack.label || labelMap[detectedSurface],
+          surface: detectedSurface,
+          width: settings.width || 1920,
+          height: settings.height || 1080,
+          frameRate: Math.round(settings.frameRate || frameRate),
+          hasSystemAudio: stream.getAudioTracks().length > 0,
+        });
+
+        videoTrack.onended = () => {
+          const current = statusRef.current;
+          if (current === 'recording' || current === 'paused') {
+            stopRecordingInternal();
+          } else {
+            clearCountdown();
+            releaseScreenStream();
+            setStatus('idle');
+          }
+        };
+
+        screenStreamRef.current = stream;
+        setPreviewStream(stream);
+        setActiveClipId(null);
+        setStatus('ready');
+        return stream;
+      } catch (err) {
+        const name = err instanceof DOMException ? err.name : '';
+        if (name === 'NotAllowedError') {
+          setErrorMessage(
+            'Selección cancelada o permiso denegado. Elige una pantalla, ventana o pestaña para continuar.'
+          );
+        } else if (name === 'NotFoundError') {
+          setErrorMessage('No se encontró ninguna fuente de pantalla disponible.');
+        } else {
+          setErrorMessage('No fue posible iniciar la captura de pantalla.');
+        }
+        setStatus(screenStreamRef.current ? 'ready' : 'idle');
+        return null;
+      }
+    },
+    [
+      audioSettings.enabled,
+      audioSettings.systemAudio,
+      clearCountdown,
+      frameRate,
+      releaseScreenStream,
+      resolution,
+      stopRecordingInternal,
+      surface,
+    ]
+  );
+
+  const beginMediaRecorder = useCallback(
+    async (stream: MediaStream) => {
+      setErrorMessage(null);
+      setActiveClipId(null);
+
+      let micStream: MediaStream | null = null;
+      if (audioSettings.enabled && audioSettings.microphone) {
+        micStream =
+          micStreamRef.current ?? (await acquireMicStream(audioSettings.micDeviceId));
+      }
+
+      const wantSysAudio = audioSettings.enabled && audioSettings.systemAudio;
+      const wantMicAudio = audioSettings.enabled && audioSettings.microphone && Boolean(micStream);
+
+      const composed = composeRecordingStream(
+        stream,
+        micStream,
+        wantSysAudio,
+        wantMicAudio
+      );
+      audioCleanupRef.current = composed.cleanup;
+
+      if (composed.analyser) {
+        startMeterFromAnalyser(composed.analyser);
+      } else {
+        stopMeter();
+      }
+
+      const { mimeType, extension } = getSupportedMimeType(composed.hasAudio);
+      recordedChunksRef.current = [];
+
+      let recorder: MediaRecorder;
+      try {
+        recorder = mimeType
+          ? new MediaRecorder(composed.stream, {
+              mimeType,
+              videoBitsPerSecond: resolution === '720p' ? 4_000_000 : 8_000_000,
+            })
+          : new MediaRecorder(composed.stream);
+      } catch {
+        recorder = new MediaRecorder(composed.stream);
+      }
+
+      const videoTrack = stream.getVideoTracks()[0];
+      const settings = videoTrack?.getSettings();
+      const clipWidth = settings?.width || sourceInfo?.width || 1920;
+      const clipHeight = settings?.height || sourceInfo?.height || 1080;
+      const clipSourceLabel = sourceInfo?.label || 'Pantalla';
+
+      recorder.ondataavailable = (event: BlobEvent) => {
+        if (event.data && event.data.size > 0) {
+          recordedChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        stopTimer();
+        stopMeter();
+        if (audioCleanupRef.current) {
+          audioCleanupRef.current();
+          audioCleanupRef.current = null;
+        }
+
+        const finalMime = recorder.mimeType || mimeType || 'video/webm';
+        const finalExt = finalMime.includes('mp4') ? 'mp4' : extension || 'webm';
+        const blob = new Blob(recordedChunksRef.current, { type: finalMime });
+        recordedChunksRef.current = [];
+
+        if (blob.size > 0) {
+          const url = URL.createObjectURL(blob);
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, '0');
+          const mm = String(now.getMinutes()).padStart(2, '0');
+          const takeNum = String(takeCounterRef.current++).padStart(2, '0');
+          const newClip: RecordedClip = {
+            id: `clip-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            title: `Tutorial Toma ${takeNum} · ${hh}:${mm}`,
+            url,
+            blob,
+            mimeType: finalMime,
+            extension: finalExt,
+            durationMs: Math.max(1000, accumulatedMsRef.current),
+            sizeBytes: blob.size,
+            width: clipWidth,
+            height: clipHeight,
+            hasAudio: composed.hasAudio,
+            sourceLabel: clipSourceLabel,
+            createdAt: Date.now(),
+          };
+
+          setClips((prev) => [newClip, ...prev]);
+          setActiveClipId(newClip.id);
+        }
+
+        accumulatedMsRef.current = 0;
+        setElapsedMs(0);
+
+        const trackStillLive =
+          screenStreamRef.current?.getVideoTracks()[0]?.readyState === 'live';
+        if (!trackStillLive) {
+          releaseScreenStream();
+        }
+        setStatus('stopped');
+      };
+
+      recorder.onerror = () => {
+        setErrorMessage('Ocurrió un error durante la grabación de video.');
+        stopRecordingInternal();
+      };
+
+      mediaRecorderRef.current = recorder;
+      accumulatedMsRef.current = 0;
+      segmentStartRef.current = Date.now();
+      setElapsedMs(0);
+
+      recorder.start(500);
+      setStatus('recording');
+
+      stopTimer();
+      timerIntervalRef.current = window.setInterval(() => {
+        if (statusRef.current === 'recording') {
+          setElapsedMs(accumulatedMsRef.current + (Date.now() - segmentStartRef.current));
+        }
+      }, 200);
+    },
+    [
+      acquireMicStream,
+      audioSettings.enabled,
+      audioSettings.micDeviceId,
+      audioSettings.microphone,
+      audioSettings.systemAudio,
+      releaseScreenStream,
+      resolution,
+      sourceInfo,
+      startMeterFromAnalyser,
+      stopMeter,
+      stopRecordingInternal,
+      stopTimer,
+    ]
+  );
+
+  const startRecording = useCallback(async () => {
+    setErrorMessage(null);
+    let activeStream = screenStreamRef.current;
+
+    if (!activeStream || activeStream.getVideoTracks()[0]?.readyState !== 'live') {
+      activeStream = await selectSource();
+      if (!activeStream) return;
+    }
+
+    if (countdownEnabled) {
+      setActiveClipId(null);
+      setStatus('countdown');
+      setCountdownValue(3);
+      let remaining = 3;
+
+      clearCountdown();
+      setCountdownValue(3);
+      countdownTimerRef.current = window.setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          clearCountdown();
+          if (screenStreamRef.current?.getVideoTracks()[0]?.readyState === 'live') {
+            void beginMediaRecorder(screenStreamRef.current);
+          } else {
+            setStatus('idle');
+          }
+        } else {
+          setCountdownValue(remaining);
+        }
+      }, 1000);
+    } else {
+      await beginMediaRecorder(activeStream);
+    }
+  }, [beginMediaRecorder, clearCountdown, countdownEnabled, selectSource]);
+
+  const cancelCountdown = useCallback(() => {
+    clearCountdown();
+    setStatus(screenStreamRef.current ? 'ready' : 'idle');
+  }, [clearCountdown]);
+
+  const pauseRecording = useCallback(() => {
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state === 'recording') {
+      recorder.pause();
+      accumulatedMsRef.current += Date.now() - segmentStartRef.current;
+      setElapsedMs(accumulatedMsRef.current);
+      setStatus('paused');
+    }
+  }, []);
+
+  const resumeRecording = useCallback(() => {
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state === 'paused') {
+      segmentStartRef.current = Date.now();
+      recorder.resume();
+      setStatus('recording');
+    }
+  }, []);
+
+  const stopRecording = useCallback(() => {
+    if (statusRef.current === 'countdown') {
+      cancelCountdown();
+      return;
+    }
+    stopRecordingInternal();
+  }, [cancelCountdown, stopRecordingInternal]);
+
+  const downloadClip = useCallback((clip: RecordedClip) => {
+    const link = document.createElement('a');
+    link.href = clip.url;
+    link.download = `${sanitizeFilename(clip.title)}.${clip.extension}`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }, []);
+
+  const renameClip = useCallback((id: string, title: string) => {
+    setClips((prev) => prev.map((c) => (c.id === id ? { ...c, title } : c)));
+  }, []);
+
+  const deleteClip = useCallback(
+    (id: string) => {
+      setClips((prev) => {
+        const target = prev.find((c) => c.id === id);
+        if (target) {
+          URL.revokeObjectURL(target.url);
+        }
+        const remaining = prev.filter((c) => c.id !== id);
+        if (activeClipId === id) {
+          setActiveClipId(remaining[0]?.id ?? null);
+          if (remaining.length === 0) {
+            setStatus(screenStreamRef.current ? 'ready' : 'idle');
+          }
+        }
+        return remaining;
+      });
+    },
+    [activeClipId]
+  );
+
+  const returnToLiveView = useCallback(() => {
+    setActiveClipId(null);
+    setStatus(screenStreamRef.current ? 'ready' : 'idle');
+  }, []);
+
+  const disconnectSource = useCallback(() => {
+    if (statusRef.current === 'recording' || statusRef.current === 'paused') {
+      stopRecordingInternal();
+    }
+    clearCountdown();
+    releaseScreenStream();
+    if (!activeClipId) {
+      setStatus('idle');
+    }
+  }, [activeClipId, clearCountdown, releaseScreenStream, stopRecordingInternal]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      stopTimer();
+      clearCountdown();
+      stopMeter();
+      if (audioCleanupRef.current) audioCleanupRef.current();
+      if (screenStreamRef.current) {
+        screenStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      if (micStreamRef.current) {
+        micStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      clipsRef.current.forEach((c) => URL.revokeObjectURL(c.url));
+    };
+  }, [clearCountdown, stopMeter, stopTimer]);
+
+  const activeClip = clips.find((c) => c.id === activeClipId) ?? null;
+
+  return {
+    status,
+    surface,
+    setSurface,
+    resolution,
+    setResolution,
+    frameRate,
+    setFrameRate,
+    countdownEnabled,
+    setCountdownEnabled,
+    countdownValue,
+    audioSettings,
+    setAudioSettings,
+    micDevices,
+    audioLevel,
+    sourceInfo,
+    previewStream,
+    elapsedMs,
+    clips,
+    activeClip,
+    setActiveClipId,
+    errorMessage,
+    setErrorMessage,
+    selectSource,
+    disconnectSource,
+    startRecording,
+    cancelCountdown,
+    pauseRecording,
+    resumeRecording,
+    stopRecording,
+    downloadClip,
+    renameClip,
+    deleteClip,
+    returnToLiveView,
+  };
+}

@@ -1,0 +1,6 @@
+{
+  "name": "TomaStudio",
+  "description": "Aplicación de escritorio para grabar pantalla, audio y tutoriales con vista previa y descarga inmediata.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
