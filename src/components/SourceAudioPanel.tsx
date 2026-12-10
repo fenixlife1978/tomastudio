@@ -1,5 +1,6 @@
 import {
   AppWindow,
+  Download,
   Globe,
   Mic,
   MicOff,
@@ -37,6 +38,8 @@ interface SourceAudioPanelProps {
   sourceInfo: CaptureSourceInfo | null;
   onSelectSource: (overrideSurface?: SourceSurface) => void;
   onDisconnectSource: () => void;
+  isInstallable: boolean;
+  onInstallApp: () => void;
 }
 
 const SURFACE_OPTIONS: Array<{
@@ -67,6 +70,8 @@ export function SourceAudioPanel({
   sourceInfo,
   onSelectSource,
   onDisconnectSource,
+  isInstallable,
+  onInstallApp,
 }: SourceAudioPanelProps) {
   const isLocked =
     status === 'recording' || status === 'paused' || status === 'countdown' || status === 'selecting';
@@ -405,6 +410,19 @@ export function SourceAudioPanel({
           />
         </label>
       </div>
+
+      {isInstallable && (
+        <div className="mt-auto p-5 border-t border-zinc-800/80">
+          <button
+            type="button"
+            onClick={onInstallApp}
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-zinc-100 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Instalar app de escritorio</span>
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

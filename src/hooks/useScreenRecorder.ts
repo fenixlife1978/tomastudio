@@ -14,10 +14,36 @@ import {
   getSupportedMimeType,
   sanitizeFilename,
 } from '../utils/media';
+import {
+  deleteClipFromDb,
+  loadClipsFromDb,
+  saveClipToDb,
+  updateClipTitleInDb,
+} from '../utils/recordingsDb';
+import { patchWebmDuration } from '../utils/webmFix';
 
 export interface MicDevice {
   deviceId: string;
   label: string;
+}
+
+function checkDisplayCapturePolicyBlocked(): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  const inIframe = window.self !== window.top;
+  if (!inIframe) return false;
+
+  const doc = document as unknown as {
+    permissionsPolicy?: { allowsFeature?: (name: string) => boolean };
+    featurePolicy?: { allowsFeature?: (name: string) => boolean };
+  };
+
+  if (doc.permissionsPolicy?.allowsFeature) {
+    return !doc.permissionsPolicy.allowsFeature('display-capture');
+  }
+  if (doc.featurePolicy?.allowsFeature) {
+    return !doc.featurePolicy.allowsFeature('display-capture');
+  }
+  return false;
 }
 
 export function useScreenRecorder() {
@@ -44,6 +70,9 @@ export function useScreenRecorder() {
   const [clips, setClips] = useState<RecordedClip[]>([]);
   const [activeClipId, setActiveClipId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [displayCaptureBlockedInFrame, setDisplayCaptureBlockedInFrame] = useState<boolean>(() =>
+    checkDisplayCapturePolicyBlocked()
+  );
 
   const screenStreamRef = useRef<MediaStream | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
@@ -62,6 +91,19 @@ export function useScreenRecorder() {
   const takeCounterRef = useRef<number>(1);
   const clipsRef = useRef<RecordedClip[]>(clips);
   clipsRef.current = clips;
+
+  // Load persisted recordings from IndexedDB on startup
+  useEffect(() => {
+    let active = true;
+    void loadClipsFromDb().then((saved) => {
+      if (!active || saved.length === 0) return;
+      takeCounterRef.current = saved.length + 1;
+      setClips(saved);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const refreshMicDevices = useCallback(async () => {
     if (!navigator.mediaDevices?.enumerateDevices) return;
@@ -303,7 +345,7 @@ export function useScreenRecorder() {
     async (overrideSurface?: SourceSurface): Promise<MediaStream | null> => {
       if (!navigator.mediaDevices?.getDisplayMedia) {
         setErrorMessage(
-          'Tu navegador no admite la API de captura de pantalla (getDisplayMedia).'
+          'Tu navegador no admite la API de captura de pantalla (getDisplayMedia). Ábrelo en Chrome, Edge o Firefox en escritorio.'
         );
         return null;
       }
@@ -326,7 +368,7 @@ export function useScreenRecorder() {
         );
         const stream = await navigator.mediaDevices.getDisplayMedia(options);
 
-        // Replace any previous screen stream cleanly
+        setDisplayCaptureBlockedInFrame(false);
         releaseScreenStream();
 
         const videoTrack = stream.getVideoTracks()[0];
@@ -381,7 +423,18 @@ export function useScreenRecorder() {
         return stream;
       } catch (err) {
         const name = err instanceof DOMException ? err.name : '';
-        if (name === 'NotAllowedError') {
+        const msg = err instanceof Error ? err.message.toLowerCase() : '';
+        const policyBlocked =
+          msg.includes('permissions policy') ||
+          msg.includes('disallowed') ||
+          checkDisplayCapturePolicyBlocked();
+
+        if (policyBlocked) {
+          setDisplayCaptureBlockedInFrame(true);
+          setErrorMessage(
+            'El marco de vista previa bloquea la captura de pantalla. Haz clic en «Abrir en ventana independiente» para grabar pantallas reales de tu PC.'
+          );
+        } else if (name === 'NotAllowedError') {
           setErrorMessage(
             'Selección cancelada o permiso denegado. Elige una pantalla, ventana o pestaña para continuar.'
           );
@@ -469,36 +522,11 @@ export function useScreenRecorder() {
           audioCleanupRef.current = null;
         }
 
+        const recordedDurationMs = Math.max(1000, accumulatedMsRef.current);
         const finalMime = recorder.mimeType || mimeType || 'video/webm';
         const finalExt = finalMime.includes('mp4') ? 'mp4' : extension || 'webm';
-        const blob = new Blob(recordedChunksRef.current, { type: finalMime });
+        const rawBlob = new Blob(recordedChunksRef.current, { type: finalMime });
         recordedChunksRef.current = [];
-
-        if (blob.size > 0) {
-          const url = URL.createObjectURL(blob);
-          const now = new Date();
-          const hh = String(now.getHours()).padStart(2, '0');
-          const mm = String(now.getMinutes()).padStart(2, '0');
-          const takeNum = String(takeCounterRef.current++).padStart(2, '0');
-          const newClip: RecordedClip = {
-            id: `clip-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            title: `Tutorial Toma ${takeNum} · ${hh}:${mm}`,
-            url,
-            blob,
-            mimeType: finalMime,
-            extension: finalExt,
-            durationMs: Math.max(1000, accumulatedMsRef.current),
-            sizeBytes: blob.size,
-            width: clipWidth,
-            height: clipHeight,
-            hasAudio: composed.hasAudio,
-            sourceLabel: clipSourceLabel,
-            createdAt: Date.now(),
-          };
-
-          setClips((prev) => [newClip, ...prev]);
-          setActiveClipId(newClip.id);
-        }
 
         accumulatedMsRef.current = 0;
         setElapsedMs(0);
@@ -508,7 +536,38 @@ export function useScreenRecorder() {
         if (!trackStillLive) {
           releaseScreenStream();
         }
-        setStatus('stopped');
+
+        if (rawBlob.size > 0) {
+          void patchWebmDuration(rawBlob, recordedDurationMs).then((fixedBlob) => {
+            const url = URL.createObjectURL(fixedBlob);
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            const takeNum = String(takeCounterRef.current++).padStart(2, '0');
+            const newClip: RecordedClip = {
+              id: `clip-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              title: `Tutorial Toma ${takeNum} · ${hh}:${mm}`,
+              url,
+              blob: fixedBlob,
+              mimeType: finalMime,
+              extension: finalExt,
+              durationMs: recordedDurationMs,
+              sizeBytes: fixedBlob.size,
+              width: clipWidth,
+              height: clipHeight,
+              hasAudio: composed.hasAudio,
+              sourceLabel: clipSourceLabel,
+              createdAt: Date.now(),
+            };
+
+            setClips((prev) => [newClip, ...prev]);
+            setActiveClipId(newClip.id);
+            setStatus('stopped');
+            void saveClipToDb(newClip);
+          });
+        } else {
+          setStatus('stopped');
+        }
       };
 
       recorder.onerror = () => {
@@ -625,10 +684,12 @@ export function useScreenRecorder() {
 
   const renameClip = useCallback((id: string, title: string) => {
     setClips((prev) => prev.map((c) => (c.id === id ? { ...c, title } : c)));
+    void updateClipTitleInDb(id, title);
   }, []);
 
   const deleteClip = useCallback(
     (id: string) => {
+      void deleteClipFromDb(id);
       setClips((prev) => {
         const target = prev.find((c) => c.id === id);
         if (target) {
@@ -663,7 +724,6 @@ export function useScreenRecorder() {
     }
   }, [activeClipId, clearCountdown, releaseScreenStream, stopRecordingInternal]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       stopTimer();
@@ -705,6 +765,7 @@ export function useScreenRecorder() {
     setActiveClipId,
     errorMessage,
     setErrorMessage,
+    displayCaptureBlockedInFrame,
     selectSource,
     disconnectSource,
     startRecording,

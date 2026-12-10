@@ -3,6 +3,7 @@ import {
   AppWindow,
   Circle,
   Download,
+  ExternalLink,
   Globe,
   Monitor,
   Pause,
@@ -31,6 +32,7 @@ interface StudioStageProps {
   countdownValue: number;
   activeClip: RecordedClip | null;
   errorMessage: string | null;
+  displayCaptureBlockedInFrame: boolean;
   onDismissError: () => void;
   onSelectSource: (overrideSurface?: SourceSurface) => void;
   onStartRecording: () => void;
@@ -52,6 +54,7 @@ export function StudioStage({
   countdownValue,
   activeClip,
   errorMessage,
+  displayCaptureBlockedInFrame,
   onDismissError,
   onSelectSource,
   onStartRecording,
@@ -70,6 +73,7 @@ export function StudioStage({
     if (!videoEl) return;
     if (previewStream && !activeClip) {
       videoEl.srcObject = previewStream;
+      void videoEl.play().catch(() => {});
     } else {
       videoEl.srcObject = null;
     }
@@ -81,8 +85,33 @@ export function StudioStage({
   const isSelecting = status === 'selecting';
   const isRecordingOrPaused = isRecording || isPaused;
 
+  const standaloneUrl = typeof window !== 'undefined' ? window.location.href : '/';
+
   return (
     <div className="flex-1 min-w-0 flex flex-col gap-5 p-6 lg:p-8">
+      {/* Standalone desktop window prompt when preview iframe blocks display-capture */}
+      {displayCaptureBlockedInFrame && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-amber-800/70 bg-amber-950/30 px-4 py-3.5 text-sm text-amber-100">
+          <div className="space-y-0.5">
+            <p className="font-semibold text-xs sm:text-sm text-amber-200">
+              Captura bloqueada dentro del marco de vista previa
+            </p>
+            <p className="text-xs text-amber-200/80 leading-relaxed">
+              Por seguridad del navegador, la grabación real de pantalla debe ejecutarse en su propia pestaña o ventana independiente (y podrás instalarla como app de escritorio).
+            </p>
+          </div>
+          <a
+            href={standaloneUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>Abrir en ventana independiente</span>
+          </a>
+        </div>
+      )}
+
       {/* Error notice if browser permission denied or unavailable */}
       {errorMessage && (
         <div

@@ -87,11 +87,25 @@ export function VideoPreviewPlayer({ clip }: VideoPreviewPlayerProps) {
             }
           }}
           onLoadedMetadata={() => {
-            if (videoRef.current) {
-              const d = videoRef.current.duration;
-              if (Number.isFinite(d) && d > 0) {
-                setDurationSec(d);
-              }
+            const v = videoRef.current;
+            if (!v) return;
+            if (Number.isFinite(v.duration) && v.duration > 0) {
+              setDurationSec(v.duration);
+            } else if (v.duration === Infinity) {
+              v.currentTime = 1e101;
+              v.ontimeupdate = () => {
+                v.ontimeupdate = null;
+                v.currentTime = 0;
+                if (Number.isFinite(v.duration) && v.duration > 0) {
+                  setDurationSec(v.duration);
+                }
+              };
+            }
+          }}
+          onDurationChange={() => {
+            const v = videoRef.current;
+            if (v && Number.isFinite(v.duration) && v.duration > 0) {
+              setDurationSec(v.duration);
             }
           }}
           className="w-full h-full object-contain cursor-pointer"
