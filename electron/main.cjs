@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, desktopCapturer, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -216,13 +216,59 @@ ipcMain.handle('app:restore-backup',async(_e,token)=>{
   }
   return {cancelled:false};
 });
+function isTrustedAppUrl(value) {
+  return typeof value === 'string' && (value.startsWith('file://') || value.startsWith('http://127.0.0.1:3000/'));
+}
+function configureDesktopCapture() {
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    const trusted = isTrustedAppUrl(webContents.getURL());
+    callback(trusted && (permission === 'media' || permission === 'display-capture'));
+  });
+  session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+    if (!request.frame || request.frame !== request.frame.top || !isTrustedAppUrl(request.frame.url)) {
+      callback(null);
+      return;
+    }
+    try {
+      const sources = await desktopCapturer.getSources({
+        types: ['screen', 'window'],
+        thumbnailSize: { width: 0, height: 0 },
+      });
+      if (!sources.length) { callback(null); return; }
+      const owner = BrowserWindow.getFocusedWindow();
+      const options = {
+        type: 'question',
+        title: 'Seleccionar fuente de grabación',
+        message: 'Elige la pantalla o ventana que deseas grabar.',
+        buttons: [...sources.map((source) => source.name), 'Cancelar'],
+        cancelId: sources.length,
+        defaultId: 0,
+        noLink: true,
+      };
+      const choice = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options);
+      const selected = sources[choice.response];
+      if (!selected) { callback(null); return; }
+      const streams = { video: selected };
+      if (request.audioRequested && (process.platform === 'win32' || process.platform === 'darwin')) {
+        streams.audio = 'loopback';
+      }
+      callback(streams);
+    } catch {
+      callback(null);
+    }
+  }, { useSystemPicker: process.platform === 'darwin' });
+}
 function createWindow(){
  const win=new BrowserWindow({width:1440,height:920,minWidth:960,minHeight:640,backgroundColor:'#09090B',
   webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+ win.webContents.on('will-navigate', (event, targetUrl) => {
+   if (!isTrustedAppUrl(targetUrl)) event.preventDefault();
+ });
  if(process.env.ELECTRON_RENDERER_URL)win.loadURL(process.env.ELECTRON_RENDERER_URL);
  else win.loadFile(path.join(__dirname,'..','dist','index.html'));
 }
-app.whenReady().then(()=>{initializeDatabase();createWindow();});
+app.whenReady().then(()=>{configureDesktopCapture();initializeDatabase();createWindow();});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
 app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();});
 app.on('before-quit',()=>{if(db)db.close();});
