@@ -32,10 +32,11 @@ New exports use the `tomastudio-clip-v2` binary format and append the video byte
 - Build each installer on its native OS: `npm run dist:win` on Windows, `npm run dist:mac` on macOS, or `npm run dist:linux` on Linux (AppImage; `.deb` is deferred until a maintainer contact is configured).
 - No Vercel deployment, cloud database, remote authentication, or PWA service worker is used by the desktop startup path.
 
-## Release blockers / validation still required
-- Complete the Windows, macOS, and Linux packaging matrix in CI, then install and smoke-test each generated package on its target OS.
+## Release validation status
+- CI packaging matrix: passed on Windows, macOS and Linux; each platform artifact was uploaded successfully. This confirms build/package completion, not runtime installation.
+- Manual installation and smoke tests are still required on each target OS.
 - Test display/audio capture on each target OS, including macOS privacy prompts and the absence of system loopback on Linux.
 - Test database + media backup/restore and recovery after interrupted writes.
 - Smoke-test the legacy export/import flow with real IndexedDB clips, including duplicate imports, codec-qualified MIME types, large files and damaged JSON.
-- Complete the security review, including recovery and session-expiration behavior.
+- Complete the final security review, including recovery and session-expiration behavior.
 - Validate update installation preserves the user-data database and media directory.
