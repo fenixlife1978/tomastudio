@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, desktopCapturer, session } = requir
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
+const os = require('node:os');
 const Database = require('better-sqlite3');
 let db;
 const sessions = new Map();
@@ -10,6 +11,8 @@ const SESSION_IDLE_MS = 12 * 60 * 60 * 1000;
 const MAX_LOGIN_FAILURES = 5;
 const LOGIN_LOCK_MS = 30 * 1000;
 let captureSurfacePreference = 'monitor';
+const macKernelVersion = os.release().split('.').map(Number);
+const supportsMacSystemLoopback = process.platform === 'darwin' && (macKernelVersion[0] > 23 || (macKernelVersion[0] === 23 && macKernelVersion[1] >= 2));
 const recordingsDir = () => path.join(app.getPath('videos'), 'TomaStudio');
 
 function initializeDatabase() {
@@ -254,7 +257,7 @@ function configureDesktopCapture() {
       const selected = choices[choice.response];
       if (!selected) { callback(null); return; }
       const streams = { video: selected };
-      if (request.audioRequested && (process.platform === 'win32' || process.platform === 'darwin')) {
+      if (request.audioRequested && (process.platform === 'win32' || supportsMacSystemLoopback)) {
         streams.audio = 'loopback';
       }
       callback(streams);
