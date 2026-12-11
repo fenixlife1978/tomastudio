@@ -64,7 +64,11 @@
     "mac": {
       "target": [
         "dmg"
-      ]
+      ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "TomaStudio utiliza el micrófono únicamente cuando activas la grabación de voz.",
+        "NSAudioCaptureUsageDescription": "TomaStudio utiliza la captura de audio del sistema cuando activas esa opción."
+      }
     },
     "linux": {
       "target": [
