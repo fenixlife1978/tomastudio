@@ -86,7 +86,8 @@ ipcMain.handle('auth:login', (_e,data) => {
   const a = db.prepare('SELECT * FROM administrators WHERE username=? COLLATE NOCASE AND active=1').get(username);
   const valid = a ? verifyPassword(String(data?.password || ''),a.password_salt,a.password_hash) : false;
   if (!valid) {
-    const failures = (attempt?.count || 0) + 1;
+    const previousFailures = attempt?.lockedUntil && attempt.lockedUntil <= now ? 0 : (attempt?.count || 0);
+    const failures = previousFailures + 1;
     loginFailures.set(key, {count: failures, lockedUntil: failures >= MAX_LOGIN_FAILURES ? now + LOGIN_LOCK_MS : 0});
     throw new Error('Usuario o contraseña incorrectos.');
   }
