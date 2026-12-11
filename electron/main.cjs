@@ -132,15 +132,32 @@ ipcMain.handle('recordings:list',(_e,token)=>{
 });
 ipcMain.handle('recordings:save',(_e,token,metadata,bytes)=>{
   const actorId=requireSession(token);
-  if(!metadata||typeof metadata.id!=='string'||!/^[a-zA-Z0-9_-]+$/.test(metadata.id)||!(bytes instanceof Uint8Array))throw new Error('Datos de grabación inválidos.');
+  if(!metadata||typeof metadata.id!=='string'||metadata.id.length>100||!/^[a-zA-Z0-9_-]+$/.test(metadata.id)||!(bytes instanceof Uint8Array)||bytes.byteLength===0)throw new Error('Datos de grabación inválidos.');
+  const extension=metadata.extension;
+  const mimeType=metadata.mimeType;
+  if(!['webm','mp4'].includes(extension)||typeof mimeType!=='string'||!/^video\\/(webm|mp4)(;.*)?$/i.test(mimeType)||!mimeType.toLowerCase().startsWith('video/'+extension))throw new Error('Formato de grabación no admitido.');
+  const title=typeof metadata.title==='string'?metadata.title.trim().slice(0,160):'Grabación';
+  const durationMs=Number.isFinite(metadata.durationMs)?Math.max(0,Math.min(86400000,Math.floor(metadata.durationMs))):0;
+  const width=Number.isFinite(metadata.width)?Math.max(0,Math.min(16384,Math.floor(metadata.width))):0;
+  const height=Number.isFinite(metadata.height)?Math.max(0,Math.min(16384,Math.floor(metadata.height))):0;
+  const createdAt=Number.isFinite(metadata.createdAt)?Math.max(0,Math.min(Date.now(),Math.floor(metadata.createdAt))):Date.now();
   const dir=recordingsDir();fs.mkdirSync(dir,{recursive:true});
-  const extension=['webm','mp4'].includes(metadata.extension)?metadata.extension:'webm';
   const filePath=path.join(dir,metadata.id+'.'+extension);
-  fs.writeFileSync(filePath,Buffer.from(bytes));
-  db.prepare(`INSERT OR REPLACE INTO recordings (id,title,file_path,mime_type,extension,duration_ms,size_bytes,width,height,has_audio,source_label,created_at)
-    VALUES (@id,@title,@filePath,@mimeType,@extension,@durationMs,@sizeBytes,@width,@height,@hasAudio,@sourceLabel,@createdAt)`)
-    .run({...metadata,filePath,hasAudio:metadata.hasAudio?1:0});
-  audit(actorId,'RECORDING_SAVED',metadata.id);return {success:true};
+  const temporaryPath=filePath+'.tmp-'+crypto.randomUUID();
+  try {
+    fs.writeFileSync(temporaryPath,Buffer.from(bytes),{flag:'wx'});
+    fs.renameSync(temporaryPath,filePath);
+    db.transaction(()=>{
+      db.prepare('INSERT INTO recordings (id,title,file_path,mime_type,extension,duration_ms,size_bytes,width,height,has_audio,source_label,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(metadata.id,title||'Grabación',filePath,mimeType,extension,durationMs,bytes.byteLength,width,height,metadata.hasAudio?1:0,typeof metadata.sourceLabel==='string'?metadata.sourceLabel.slice(0,160):'',createdAt);
+      audit(actorId,'RECORDING_SAVED',metadata.id);
+    })();
+  } catch(error) {
+    fs.rmSync(temporaryPath,{force:true});
+    fs.rmSync(filePath,{force:true});
+    throw error;
+  }
+  return {success:true};
 });
 ipcMain.handle('recordings:import',(_e,token,metadata,bytes)=>{
   const actorId=requireSession(token);
