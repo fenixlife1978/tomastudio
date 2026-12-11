@@ -3,6 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const os = require('node:os');
+const { pathToFileURL } = require('node:url');
 const Database = require('better-sqlite3');
 let db;
 const sessions = new Map();
@@ -222,7 +223,9 @@ ipcMain.handle('app:restore-backup',async(_e,token)=>{
   return {cancelled:false};
 });
 function isTrustedAppUrl(value) {
-  return typeof value === 'string' && (value.startsWith('file://') || value.startsWith('http://127.0.0.1:3000/'));
+  if (typeof value !== 'string') return false;
+  const packagedUrl = pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html')).href;
+  return value.split(/[?#]/, 1)[0] === packagedUrl || value.startsWith('http://127.0.0.1:3000/');
 }
 function configureDesktopCapture() {
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
