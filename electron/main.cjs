@@ -157,7 +157,7 @@ ipcMain.handle('recordings:delete',(_e,token,id)=>{
   return {success:true};
 });
 ipcMain.handle('app:create-backup',async(_e,token)=>{
-  requireSession(token);
+  const actorId=requireSession(token);
   const picked=await dialog.showOpenDialog({title:'Seleccionar carpeta para el respaldo',properties:['openDirectory','createDirectory']});
   if(picked.canceled||!picked.filePaths[0])return {cancelled:true};
   const target=path.join(picked.filePaths[0],'TomaStudio_Backup_'+new Date().toISOString().replace(/[:.]/g,'-'));
@@ -165,10 +165,11 @@ ipcMain.handle('app:create-backup',async(_e,token)=>{
   await db.backup(path.join(target,'tomastudio.sqlite'));
   const media=recordingsDir();
   if(fs.existsSync(media))fs.cpSync(media,path.join(target,'recordings'),{recursive:true});
+  audit(actorId,'BACKUP_CREATED',target);
   return {cancelled:false,path:target};
 });
 ipcMain.handle('app:restore-backup',async(_e,token)=>{
-  requireSession(token);
+  const actorId=requireSession(token);
   const picked=await dialog.showOpenDialog({title:'Seleccionar carpeta del respaldo',properties:['openDirectory']});
   if(picked.canceled||!picked.filePaths[0])return {cancelled:true};
   const source=path.join(picked.filePaths[0],'tomastudio.sqlite');
@@ -182,7 +183,8 @@ ipcMain.handle('app:restore-backup',async(_e,token)=>{
     const backupMedia=path.join(picked.filePaths[0],'recordings');
     for(const row of rows) {
       if(typeof row.id!=='string'||!/^[a-zA-Z0-9_-]+$/.test(row.id)||!['webm','mp4'].includes(row.extension)) throw new Error('El respaldo contiene una grabación con datos de ruta inválidos.');
-      if(!fs.existsSync(path.join(backupMedia,row.id+'.'+row.extension))) throw new Error('Falta un archivo de video del respaldo: '+row.id+'.'+row.extension);
+      const mediaFile=path.join(backupMedia,row.id+'.'+row.extension);
+      if(!fs.existsSync(mediaFile)||!fs.lstatSync(mediaFile).isFile()||fs.lstatSync(mediaFile).isSymbolicLink()) throw new Error('Falta un archivo de video válido del respaldo: '+row.id+'.'+row.extension);
     }
   } finally { check.close(); }
   const dbPath=path.join(app.getPath('userData'),'tomastudio.sqlite');
@@ -208,6 +210,7 @@ ipcMain.handle('app:restore-backup',async(_e,token)=>{
     initializeDatabase();
     const updatePath=db.prepare('UPDATE recordings SET file_path=? WHERE id=?');
     for(const row of rows) updatePath.run(path.join(localMedia,row.id+'.'+row.extension),row.id);
+    audit(actorId,'BACKUP_RESTORED',path.basename(picked.filePaths[0]));
     try { fs.rmSync(previousDb,{force:true}); } catch {}
     try { fs.rmSync(previousMedia,{recursive:true,force:true}); } catch {}
     sessions.clear();
