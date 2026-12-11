@@ -68,7 +68,18 @@ export default function DesktopGate() {
         <button className="rounded bg-violet-600 p-2 text-sm">Agregar administrador</button>
       </form>
       {error && <p className="mb-3 text-sm text-red-300">{error}</p>}
-      <div className="max-h-64 space-y-2 overflow-auto">{admins.map((a) => <div key={a.id} className="flex items-center justify-between rounded bg-zinc-800 p-3 text-sm"><span>{a.fullName} <span className="text-zinc-400">(@{a.username}) · {a.active ? 'Activo' : 'Inactivo'}</span></span><button disabled={a.id === session.administrator.id || (a.active && admins.filter(x => x.active).length === 1)} onClick={async () => { await desktop.setAdminActive(a.id, !a.active); setAdmins(await desktop.listAdmins(session.token)); }} className="text-violet-300 disabled:opacity-30">{a.active ? 'Desactivar' : 'Activar'}</button></div>)}</div>
+      <div className="max-h-96 space-y-3 overflow-auto">{admins.map((a) => <div key={a.id} className="rounded bg-zinc-800 p-3 text-sm">
+        <form className="grid grid-cols-2 gap-2" onSubmit={async (e: FormEvent) => { e.preventDefault(); const d=new FormData(e.currentTarget); try { await desktop.updateAdmin(a.id,{fullName:String(d.get('fullName')),username:String(d.get('username'))}); setAdmins(await desktop.listAdmins()); } catch(err) { setError(err instanceof Error?err.message:'No se pudo actualizar.'); } }}>
+          <input name="fullName" defaultValue={a.fullName} required className="min-w-0 rounded bg-zinc-950 p-2" aria-label="Nombre completo" />
+          <input name="username" defaultValue={a.username} required className="min-w-0 rounded bg-zinc-950 p-2" aria-label="Usuario" />
+          <button className="rounded bg-zinc-700 p-2 text-xs">Guardar datos</button>
+          <button type="button" disabled={a.id === session.administrator.id || (a.active && admins.filter(x => x.active).length === 1)} onClick={async () => { await desktop.setAdminActive(a.id, !a.active); setAdmins(await desktop.listAdmins()); }} className="rounded bg-zinc-700 p-2 text-xs text-violet-200 disabled:opacity-30">{a.active ? 'Desactivar' : 'Activar'} · {a.active ? 'Activo' : 'Inactivo'}</button>
+        </form>
+        <form className="mt-2 flex gap-2" onSubmit={async (e: FormEvent) => { e.preventDefault(); const f=e.currentTarget; const d=new FormData(f); try { await desktop.resetAdminPassword(a.id,String(d.get('password'))); f.reset(); setError('Contraseña actualizada.'); } catch(err) { setError(err instanceof Error?err.message:'No se pudo cambiar la contraseña.'); } }}>
+          <input name="password" type="password" required minLength={10} placeholder="Nueva contraseña (10+)" className="min-w-0 flex-1 rounded bg-zinc-950 p-2" />
+          <button className="rounded bg-violet-700 px-3 text-xs">Restablecer clave</button>
+        </form>
+      </div>)}</div>
     </div></div>}
   </div>;
 }

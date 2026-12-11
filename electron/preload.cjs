@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('tomaDesktop', {
  listAdmins:()=>ipcRenderer.invoke('admins:list',sessionToken),
  createAdmin:(data)=>ipcRenderer.invoke('admins:create',sessionToken,data),
  setAdminActive:(id,active)=>ipcRenderer.invoke('admins:set-active',sessionToken,id,active),
+ updateAdmin:(id,data)=>ipcRenderer.invoke('admins:update',sessionToken,id,data),
+ resetAdminPassword:(id,password)=>ipcRenderer.invoke('admins:reset-password',sessionToken,id,password),
  listRecordings:()=>ipcRenderer.invoke('recordings:list',sessionToken),
  saveRecording:(metadata,bytes)=>ipcRenderer.invoke('recordings:save',sessionToken,metadata,bytes),
  readRecording:(id)=>ipcRenderer.invoke('recordings:read',sessionToken,id),

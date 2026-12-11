@@ -7,6 +7,8 @@ declare global { interface Window { tomaDesktop?: {
  listAdmins():Promise<Array<{id:number;fullName:string;username:string;active:number;createdAt:string}>>;
  createAdmin(data:{fullName:string;username:string;password:string}):Promise<{success:boolean}>;
  setAdminActive(id:number,active:boolean):Promise<{success:boolean}>;
+ updateAdmin(id:number,data:{fullName:string;username:string}):Promise<{success:boolean}>;
+ resetAdminPassword(id:number,password:string):Promise<{success:boolean}>;
  listRecordings():Promise<Array<{id:string;title:string;mimeType:string;extension:string;durationMs:number;sizeBytes:number;width:number;height:number;hasAudio:number;sourceLabel:string;createdAt:number}>>;
  saveRecording(metadata:Record<string,unknown>,bytes:Uint8Array):Promise<{success:boolean}>;
  readRecording(id:string):Promise<Uint8Array>;

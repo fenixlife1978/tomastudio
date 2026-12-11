@@ -76,6 +76,19 @@ ipcMain.handle('admins:set-active',(_e,token,id,active)=>{
   db.prepare('UPDATE administrators SET active=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(active?1:0,id);
   audit(null,active?'ADMIN_ACTIVATED':'ADMIN_DEACTIVATED',String(id));return {success:true};
 });
+ipcMain.handle('admins:update',(_e,token,id,data)=>{
+  requireSession(token);
+  if(!Number.isInteger(id)||!data||typeof data.fullName!=='string'||data.fullName.trim().length<2||typeof data.username!=='string'||!/^[a-zA-Z0-9._-]{3,40}$/.test(data.username.trim()))throw new Error('Datos del administrador inválidos.');
+  db.prepare('UPDATE administrators SET full_name=?,username=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(data.fullName.trim(),data.username.trim(),id);
+  audit(null,'ADMIN_UPDATED',String(id));return {success:true};
+});
+ipcMain.handle('admins:reset-password',(_e,token,id,password)=>{
+  requireSession(token);
+  if(!Number.isInteger(id)||typeof password!=='string'||password.length<10)throw new Error('La nueva contraseña debe tener al menos 10 caracteres.');
+  const c=hashPassword(password);const result=db.prepare('UPDATE administrators SET password_hash=?,password_salt=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(c.hash,c.salt,id);
+  if(!result.changes)throw new Error('Administrador no encontrado.');
+  audit(null,'ADMIN_PASSWORD_RESET',String(id));return {success:true};
+});
 ipcMain.handle('recordings:list',(_e,token)=>{
   requireSession(token);
   return db.prepare('SELECT id,title,mime_type AS mimeType,extension,duration_ms AS durationMs,size_bytes AS sizeBytes,width,height,has_audio AS hasAudio,source_label AS sourceLabel,created_at AS createdAt FROM recordings ORDER BY created_at DESC').all();
