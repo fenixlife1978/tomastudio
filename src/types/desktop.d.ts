@@ -14,6 +14,7 @@ declare global { interface Window { tomaDesktop?: {
  resetAdminPassword(id:number,password:string):Promise<{success:boolean}>;
  listRecordings():Promise<Array<{id:string;title:string;mimeType:string;extension:string;durationMs:number;sizeBytes:number;width:number;height:number;hasAudio:number;sourceLabel:string;createdAt:number}>>;
  saveRecording(metadata:Record<string,unknown>,bytes:Uint8Array):Promise<{success:boolean}>;
+ importRecording(metadata:Record<string,unknown>,bytes:Uint8Array):Promise<{success:boolean;id:string}>;
  readRecording(id:string):Promise<Uint8Array>;
  renameRecording(id:string,title:string):Promise<{success:boolean}>;
  deleteRecording(id:string):Promise<{success:boolean}>;
