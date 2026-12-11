@@ -15,6 +15,7 @@
 5. Every account is an administrator. Administrators can add accounts and activate/deactivate accounts. The last active administrator cannot be disabled.
 6. Sessions expire after 12 hours of inactivity; five consecutive failed login attempts lock that username for 30 seconds.
 7. Initial administrator creation is executed in a SQLite transaction so two simultaneous first-run requests cannot create multiple initial accounts.
+8. Administrative and recording changes are written to the audit log with the ID of the signed-in administrator.
 
 ## Development and packaging
 - `npm run desktop:dev`: Vite + Electron.
@@ -22,7 +23,7 @@
 - No Vercel deployment, cloud database, remote authentication, or PWA service worker is used by the desktop startup path.
 
 ## Release blockers / validation still required
-- Run dependency installation, TypeScript validation, and production build on a supported Node version.
+- Run dependency installation, TypeScript validation, and production build on a supported Node version (CI validation is configured on Ubuntu).
 - Build and smoke-test Windows, macOS, and Linux packages; validate native `better-sqlite3` rebuild on each target.
 - Test display/audio capture on each target OS.
 - Test database + media backup/restore and recovery after interrupted writes.
