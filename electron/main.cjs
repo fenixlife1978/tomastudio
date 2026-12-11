@@ -179,25 +179,39 @@ ipcMain.handle('app:restore-backup',async(_e,token)=>{
   } finally { check.close(); }
   const dbPath=path.join(app.getPath('userData'),'tomastudio.sqlite');
   const stagedDb=dbPath+'.restore-'+process.pid;
+  const previousDb=dbPath+'.previous-'+process.pid;
   fs.copyFileSync(source,stagedDb);
   const backupMedia=path.join(picked.filePaths[0],'recordings');
   const localMedia=recordingsDir();
   const stagedMedia=localMedia+'.restore-'+process.pid;
+  const previousMedia=localMedia+'.previous-'+process.pid;
   fs.rmSync(stagedMedia,{recursive:true,force:true});
+  fs.rmSync(previousMedia,{recursive:true,force:true});
   if(rows.length) fs.cpSync(backupMedia,stagedMedia,{recursive:true});
   else fs.mkdirSync(stagedMedia,{recursive:true});
   db.close();
+  let previousDbMoved=false, previousMediaMoved=false, newDbMoved=false, newMediaMoved=false;
   try {
     for(const suffix of ['-wal','-shm']){const sidecar=dbPath+suffix;if(fs.existsSync(sidecar))fs.unlinkSync(sidecar);}
-    fs.renameSync(stagedDb,dbPath);
-    fs.rmSync(localMedia,{recursive:true,force:true});
-    fs.renameSync(stagedMedia,localMedia);
-    sessions.clear();initializeDatabase();
+    if(fs.existsSync(dbPath)){fs.renameSync(dbPath,previousDb);previousDbMoved=true;}
+    fs.renameSync(stagedDb,dbPath);newDbMoved=true;
+    if(fs.existsSync(localMedia)){fs.renameSync(localMedia,previousMedia);previousMediaMoved=true;}
+    fs.renameSync(stagedMedia,localMedia);newMediaMoved=true;
+    initializeDatabase();
     const updatePath=db.prepare('UPDATE recordings SET file_path=? WHERE id=?');
     for(const row of rows) updatePath.run(path.join(localMedia,row.id+'.'+row.extension),row.id);
+    fs.rmSync(previousDb,{force:true});
+    fs.rmSync(previousMedia,{recursive:true,force:true});
+    sessions.clear();
   } catch(error) {
+    if(db){try{db.close();}catch{} db=undefined;}
+    if(newMediaMoved)fs.rmSync(localMedia,{recursive:true,force:true});
+    if(previousMediaMoved&&fs.existsSync(previousMedia))fs.renameSync(previousMedia,localMedia);
+    if(newDbMoved)fs.rmSync(dbPath,{force:true});
+    if(previousDbMoved&&fs.existsSync(previousDb))fs.renameSync(previousDb,dbPath);
     fs.rmSync(stagedDb,{force:true});
     fs.rmSync(stagedMedia,{recursive:true,force:true});
+    initializeDatabase();
     throw error;
   }
   return {cancelled:false};
