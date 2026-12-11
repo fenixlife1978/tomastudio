@@ -135,16 +135,16 @@ ipcMain.handle('recordings:save',(_e,token,metadata,bytes)=>{
   audit(actorId,'RECORDING_SAVED',metadata.id);return {success:true};
 });
 ipcMain.handle('recordings:read',(_e,token,id)=>{
-  const actorId=requireSession(token);const row=db.prepare('SELECT file_path AS filePath FROM recordings WHERE id=?').get(id);
+  requireSession(token);const row=db.prepare('SELECT file_path AS filePath FROM recordings WHERE id=?').get(id);
   if(!row||!fs.existsSync(row.filePath))throw new Error('No se encontró el archivo de grabación.');
   return new Uint8Array(fs.readFileSync(row.filePath));
 });
 ipcMain.handle('recordings:rename',(_e,token,id,title)=>{
-  requireSession(token);if(typeof title!=='string'||!title.trim())throw new Error('El título no puede estar vacío.');
+  const actorId=requireSession(token);if(typeof title!=='string'||!title.trim())throw new Error('El título no puede estar vacío.');
   db.prepare('UPDATE recordings SET title=? WHERE id=?').run(title.trim(),id);audit(actorId,'RECORDING_RENAMED',id);return {success:true};
 });
 ipcMain.handle('recordings:delete',(_e,token,id)=>{
-  requireSession(token);const row=db.prepare('SELECT file_path AS filePath FROM recordings WHERE id=?').get(id);
+  const actorId=requireSession(token);const row=db.prepare('SELECT file_path AS filePath FROM recordings WHERE id=?').get(id);
   if(row){if(fs.existsSync(row.filePath))fs.unlinkSync(row.filePath);db.prepare('DELETE FROM recordings WHERE id=?').run(id);audit(actorId,'RECORDING_DELETED',id);}
   return {success:true};
 });
