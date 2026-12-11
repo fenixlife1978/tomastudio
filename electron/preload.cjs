@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 let sessionToken = null;
 contextBridge.exposeInMainWorld('tomaDesktop', {
  authState:()=>ipcRenderer.invoke('auth:state'),
+ createBackup:()=>ipcRenderer.invoke('app:create-backup',sessionToken),
+ restoreBackup:()=>ipcRenderer.invoke('app:restore-backup',sessionToken),
  createFirstAdmin:(data)=>ipcRenderer.invoke('auth:create-first-admin',data),
  login:async(data)=>{const result=await ipcRenderer.invoke('auth:login',data);sessionToken=result.token;return result;},
  logout:async()=>{if(sessionToken)await ipcRenderer.invoke('auth:logout',sessionToken);sessionToken=null;return {success:true};},

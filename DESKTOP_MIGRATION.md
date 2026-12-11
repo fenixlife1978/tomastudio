@@ -23,7 +23,7 @@
 - Run dependency installation, TypeScript validation, and production build on a supported Node version.
 - Build and smoke-test Windows, macOS, and Linux packages; validate native `better-sqlite3` rebuild on each target.
 - Test display/audio capture on each target OS.
-- Implement and test database + media backup/restore and recovery after interrupted writes.
+- Test database + media backup/restore and recovery after interrupted writes.
 - Add a migration/import path for existing IndexedDB clips before retiring the browser build.
 - Add admin password reset/change flow, session expiry/lock policy, and security review.
 - Validate update installation preserves the user-data database and media directory.

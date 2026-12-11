@@ -1,6 +1,8 @@
 export {};
 declare global { interface Window { tomaDesktop?: {
  authState():Promise<{needsFirstAdmin:boolean}>;
+ createBackup():Promise<{cancelled:boolean;path?:string}>;
+ restoreBackup():Promise<{cancelled:boolean}>;
  createFirstAdmin(data:{fullName:string;username:string;password:string}):Promise<{success:boolean}>;
  login(data:{username:string;password:string}):Promise<{token:string;administrator:{id:number;fullName:string;username:string}}>;
  logout():Promise<{success:boolean}>;

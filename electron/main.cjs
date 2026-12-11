@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -118,6 +118,37 @@ ipcMain.handle('recordings:delete',(_e,token,id)=>{
   requireSession(token);const row=db.prepare('SELECT file_path AS filePath FROM recordings WHERE id=?').get(id);
   if(row){if(fs.existsSync(row.filePath))fs.unlinkSync(row.filePath);db.prepare('DELETE FROM recordings WHERE id=?').run(id);audit(null,'RECORDING_DELETED',id);}
   return {success:true};
+});
+ipcMain.handle('app:create-backup',async(_e,token)=>{
+  requireSession(token);
+  const picked=await dialog.showOpenDialog({title:'Seleccionar carpeta para el respaldo',properties:['openDirectory','createDirectory']});
+  if(picked.canceled||!picked.filePaths[0])return {cancelled:true};
+  const target=path.join(picked.filePaths[0],'TomaStudio_Backup_'+new Date().toISOString().replace(/[:.]/g,'-'));
+  fs.mkdirSync(target,{recursive:true});
+  await db.backup(path.join(target,'tomastudio.sqlite'));
+  const media=recordingsDir();
+  if(fs.existsSync(media))fs.cpSync(media,path.join(target,'recordings'),{recursive:true});
+  return {cancelled:false,path:target};
+});
+ipcMain.handle('app:restore-backup',async(_e,token)=>{
+  requireSession(token);
+  const picked=await dialog.showOpenDialog({title:'Seleccionar carpeta del respaldo',properties:['openDirectory']});
+  if(picked.canceled||!picked.filePaths[0])return {cancelled:true};
+  const source=path.join(picked.filePaths[0],'tomastudio.sqlite');
+  if(!fs.existsSync(source))throw new Error('La carpeta seleccionada no contiene tomastudio.sqlite.');
+  const check=new Database(source,{readonly:true,fileMustExist:true});
+  try{const result=check.pragma('quick_check');if(!result.length||result[0].quick_check!=='ok')throw new Error('La base de datos del respaldo no superó la verificación.');}
+  finally{check.close();}
+  db.close();
+  const dbPath=path.join(app.getPath('userData'),'tomastudio.sqlite');
+  for(const suffix of ['-wal','-shm']){const sidecar=dbPath+suffix;if(fs.existsSync(sidecar))fs.unlinkSync(sidecar);}
+  fs.copyFileSync(source,dbPath);
+  const backupMedia=path.join(picked.filePaths[0],'recordings');
+  const localMedia=recordingsDir();
+  fs.rmSync(localMedia,{recursive:true,force:true});
+  if(fs.existsSync(backupMedia))fs.cpSync(backupMedia,localMedia,{recursive:true});
+  sessions.clear();initializeDatabase();
+  return {cancelled:false};
 });
 function createWindow(){
  const win=new BrowserWindow({width:1440,height:920,minWidth:960,minHeight:640,backgroundColor:'#09090B',
