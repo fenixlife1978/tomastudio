@@ -70,7 +70,7 @@
       }
       db.close();
     };
-    req.onerror=()=>{db.close();throw req.error||new Error('No se pudo leer la biblioteca.');};
+    req.onerror=()=>{db.close();status.textContent='No se pudo leer la biblioteca: '+(req.error?.message||'error de IndexedDB');};
   }).catch(error=>{status.textContent=error.message||'No se pudo acceder a las grabaciones locales.';});
 })();
 </script>
