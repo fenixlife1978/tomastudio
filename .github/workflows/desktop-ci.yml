@@ -20,14 +20,6 @@ jobs:
       - run: node --check electron/main.cjs && node --check electron/preload.cjs
       - run: npm run lint
       - run: npm run build
-      - name: Keep only native packaging configuration
-        shell: node {0}
-        run: |
-          const fs = require('node:fs');
-          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          const keep = process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
-          for (const key of ['win', 'mac', 'linux']) if (key !== keep) delete pkg.build[key];
-          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
       - run: npm run dist
       - uses: actions/upload-artifact@v4
         with:
