@@ -9,16 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            target: --linux
-            artifact: Linux
-          - os: windows-latest
-            target: --win
-            artifact: Windows
-          - os: macos-latest
-            target: --mac
-            artifact: macOS
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -29,9 +20,17 @@ jobs:
       - run: node --check electron/main.cjs && node --check electron/preload.cjs
       - run: npm run lint
       - run: npm run build
-      - run: npx electron-builder ${{ matrix.target }} --publish never
+      - name: Keep only native packaging configuration
+        shell: node {0}
+        run: |
+          const fs = require('node:fs');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const keep = process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
+          for (const key of ['win', 'mac', 'linux']) if (key !== keep) delete pkg.build[key];
+          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+      - run: npm run dist
       - uses: actions/upload-artifact@v4
         with:
-          name: TomaStudio-${{ matrix.artifact }}
+          name: TomaStudio-${{ matrix.os }}
           path: release/*
           if-no-files-found: error
