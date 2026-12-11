@@ -13,6 +13,8 @@
 3. Passwords are hashed with Node scrypt and a random per-account salt.
 4. Later launches require login. The first-admin endpoint refuses setup once an account exists.
 5. Every account is an administrator. Administrators can add accounts and activate/deactivate accounts. The last active administrator cannot be disabled.
+6. Sessions expire after 12 hours of inactivity; five consecutive failed login attempts lock that username for 30 seconds.
+7. Initial administrator creation is executed in a SQLite transaction so two simultaneous first-run requests cannot create multiple initial accounts.
 
 ## Development and packaging
 - `npm run desktop:dev`: Vite + Electron.
