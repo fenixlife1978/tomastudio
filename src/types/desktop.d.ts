@@ -1,5 +1,6 @@
 export {};
 declare global { interface Window { tomaDesktop?: {
+ setCaptureSurface(surface:'monitor'|'window'):Promise<{success:boolean}>;
  authState():Promise<{needsFirstAdmin:boolean}>;
  createBackup():Promise<{cancelled:boolean;path?:string}>;
  restoreBackup():Promise<{cancelled:boolean}>;
