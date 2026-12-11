@@ -25,10 +25,9 @@
 - No Vercel deployment, cloud database, remote authentication, or PWA service worker is used by the desktop startup path.
 
 ## Release blockers / validation still required
-- Run dependency installation, TypeScript validation, and production build on a supported Node version (CI validation is configured on Ubuntu).
-- Build and smoke-test Windows, macOS, and Linux packages; validate native `better-sqlite3` rebuild on each target.
+- Complete the Windows, macOS, and Linux packaging matrix in CI, then install and smoke-test each generated package on its target OS.
 - Test display/audio capture on each target OS, including macOS privacy prompts and the absence of system loopback on Linux.
 - Test database + media backup/restore and recovery after interrupted writes.
 - Add a migration/import path for existing IndexedDB clips before retiring the browser build.
-- Add session expiry/lock policy and complete the security review.
+- Complete the security review, including recovery and session-expiration behavior.
 - Validate update installation preserves the user-data database and media directory.
