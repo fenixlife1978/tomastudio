@@ -92,18 +92,26 @@ export function useScreenRecorder() {
   const clipsRef = useRef<RecordedClip[]>(clips);
   clipsRef.current = clips;
 
-  // Load persisted recordings from IndexedDB on startup
+  // Load persisted recordings on startup and after a desktop import.
   useEffect(() => {
     let active = true;
-    void loadClipsFromDb().then((saved) => {
-      if (!active || saved.length === 0) return;
-      takeCounterRef.current = saved.length + 1;
-      setClips(saved);
-    }).catch(() => {
-      if (active) setErrorMessage('No se pudieron cargar las grabaciones locales. Revisa la carpeta de videos de TomaStudio.');
-    });
+    const loadSaved = () => {
+      void loadClipsFromDb().then((saved) => {
+        if (!active) { saved.forEach((clip) => URL.revokeObjectURL(clip.url)); return; }
+        takeCounterRef.current = saved.length + 1;
+        setClips((previous) => {
+          previous.forEach((clip) => URL.revokeObjectURL(clip.url));
+          return saved;
+        });
+      }).catch(() => {
+        if (active) setErrorMessage('No se pudieron cargar las grabaciones locales. Revisa la carpeta de videos de TomaStudio.');
+      });
+    };
+    loadSaved();
+    window.addEventListener('toma:recordings-imported', loadSaved);
     return () => {
       active = false;
+      window.removeEventListener('toma:recordings-imported', loadSaved);
     };
   }, []);
 
