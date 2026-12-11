@@ -144,6 +144,7 @@ ipcMain.handle('recordings:save',(_e,token,metadata,bytes)=>{
   const dir=recordingsDir();fs.mkdirSync(dir,{recursive:true});
   const filePath=path.join(dir,metadata.id+'.'+extension);
   const temporaryPath=filePath+'.tmp-'+crypto.randomUUID();
+  if(fs.existsSync(filePath)||db.prepare('SELECT 1 FROM recordings WHERE id=?').get(metadata.id))throw new Error('Ya existe una grabación con ese identificador.');
   try {
     fs.writeFileSync(temporaryPath,Buffer.from(bytes),{flag:'wx'});
     fs.renameSync(temporaryPath,filePath);
