@@ -9,12 +9,13 @@
     "build": "tsc --noEmit && vite build",
     "desktop:dev": "concurrently -k \"vite --port=3000 --host=127.0.0.1\" \"wait-on http://127.0.0.1:3000 && cross-env ELECTRON_RENDERER_URL=http://127.0.0.1:3000 electron .\"",
     "desktop": "electron .",
-    "dist": "npm run build && electron-builder --config electron-builder.config.cjs --publish never",
-    "dist:win": "npm run build && cross-env TOMASTUDIO_BUILD_TARGET=win electron-builder --config electron-builder.config.cjs --publish never",
-    "dist:mac": "npm run build && cross-env TOMASTUDIO_BUILD_TARGET=mac electron-builder --config electron-builder.config.cjs --publish never",
-    "dist:linux": "npm run build && cross-env TOMASTUDIO_BUILD_TARGET=linux electron-builder --config electron-builder.config.cjs --publish never",
+    "dist": "node scripts/build-desktop.cjs",
+    "dist:win": "cross-env TOMASTUDIO_BUILD_TARGET=win node scripts/build-desktop.cjs",
+    "dist:mac": "cross-env TOMASTUDIO_BUILD_TARGET=mac node scripts/build-desktop.cjs",
+    "dist:linux": "cross-env TOMASTUDIO_BUILD_TARGET=linux node scripts/build-desktop.cjs",
     "lint": "tsc --noEmit",
-    "postinstall": "electron-builder install-app-deps"
+    "postinstall": "electron-builder install-app-deps",
+    "builder:package": "electron-builder --publish never"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0"
