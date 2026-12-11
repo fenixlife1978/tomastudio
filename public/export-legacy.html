@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exportar grabaciones antiguas · TomaStudio</title>
+  <style>
+    body{font:16px system-ui,sans-serif;background:#09090b;color:#f4f4f5;margin:0;padding:32px}
+    main{max-width:850px;margin:auto}h1{font-size:25px}p{color:#a1a1aa;line-height:1.55}
+    .clip{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px;margin:10px 0;background:#18181b;border:1px solid #3f3f46;border-radius:10px}
+    button{background:#6d28d9;color:white;border:0;border-radius:8px;padding:10px 14px;cursor:pointer}
+    button:disabled{opacity:.5;cursor:wait}.muted{font-size:13px;color:#a1a1aa}#status{margin:18px 0}
+  </style>
+</head>
+<body>
+<main>
+  <h1>Exportar grabaciones antiguas de TomaStudio</h1>
+  <p>Esta herramienta lee la biblioteca local de este navegador (IndexedDB). Exporta cada video a un archivo <strong>.toma-clip</strong> y luego importa esos archivos desde la biblioteca de TomaStudio de escritorio. No elimina ni modifica las grabaciones originales.</p>
+  <p class="muted">Abre esta página en el mismo navegador, perfil y dirección web donde guardaste las grabaciones. Límite por video: 512 MB.</p>
+  <div id="status">Buscando grabaciones locales…</div>
+  <section id="clips"></section>
+</main>
+<script>
+(() => {
+  const DB_NAME='TomaStudioDB', STORE='clips', LIMIT=512*1024*1024;
+  const status=document.getElementById('status'), list=document.getElementById('clips');
+  function formatSize(n){return n<1048576?(n/1024).toFixed(0)+' KB':(n/1048576).toFixed(1)+' MB';}
+  function download(record,button){
+    if(!record.blob || !(record.blob instanceof Blob)){status.textContent='No se pudo leer el archivo de video: '+record.title;return;}
+    if(record.blob.size>LIMIT){status.textContent='La grabación supera 512 MB y no puede exportarse con esta herramienta: '+record.title;return;}
+    button.disabled=true;button.textContent='Preparando…';
+    try {
+      const metadata={title:String(record.title||'Grabación antigua'),mimeType:String(record.mimeType||record.blob.type||'video/webm'),
+        extension:(()=>{const value=String(record.extension||'').replace(/^\\./,'').toLowerCase();return ['webm','mp4'].includes(value)?value:(String(record.blob.type||'').toLowerCase().includes('mp4')?'mp4':'webm');})(),durationMs:Number(record.durationMs)||0,
+        width:Number(record.width)||0,height:Number(record.height)||0,hasAudio:Boolean(record.hasAudio),
+        sourceLabel:String(record.sourceLabel||'Importada'),createdAt:Number(record.createdAt)||Date.now()};
+      const metadataBytes=new TextEncoder().encode(JSON.stringify({format:'tomastudio-clip-v2',metadata}));
+      const header=new Uint8Array(4);new DataView(header.buffer).setUint32(0,metadataBytes.length);
+      const url=URL.createObjectURL(new Blob([header,metadataBytes,record.blob],{type:'application/octet-stream'}));
+      const a=document.createElement('a');a.href=url;a.download='TomaStudio_'+String(record.id).replace(/[^a-zA-Z0-9_-]/g,'_')+'.toma-clip';
+      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+      status.textContent='Exportación lista: '+record.title+'. Conserva el archivo para importarlo en el escritorio.';
+      button.textContent='Exportar de nuevo';button.disabled=false;
+    } catch {
+      status.textContent='Falló la exportación de '+record.title;button.disabled=false;button.textContent='Reintentar exportación';
+    }
+  }
+  function openDb(){return new Promise((resolve,reject)=>{
+    if(!('indexedDB' in window)){reject(new Error('IndexedDB no está disponible en este navegador.'));return;}
+    const req=indexedDB.open(DB_NAME);
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error||new Error('No se pudo abrir la biblioteca.'));
+    req.onupgradeneeded=()=>{req.transaction.abort();reject(new Error('No existe la biblioteca local TomaStudio en este origen.'));};
+  });}
+  openDb().then(db=>{
+    if(!db.objectStoreNames.contains(STORE)) throw new Error('No se encontró la colección de grabaciones.');
+    const tx=db.transaction(STORE,'readonly'),req=tx.objectStore(STORE).getAll();
+    req.onsuccess=()=>{
+      const records=(req.result||[]).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+      status.textContent=records.length?'Se encontraron '+records.length+' grabaciones. Exporta cada una y guarda los archivos.':'No hay grabaciones en esta biblioteca local.';
+      for(const record of records){
+        const row=document.createElement('div');row.className='clip';
+        const info=document.createElement('div');const title=document.createElement('strong');title.textContent=record.title||'Grabación sin título';
+        const detail=document.createElement('div');detail.className='muted';detail.textContent=formatSize(record.sizeBytes||record.blob?.size||0)+' · '+(record.extension||'webm').toUpperCase();
+        info.append(title,detail);const button=document.createElement('button');button.textContent='Exportar archivo';
+        button.addEventListener('click',()=>download(record,button));row.append(info,button);list.append(row);
+      }
+      db.close();
+    };
+    req.onerror=()=>{db.close();status.textContent='No se pudo leer la biblioteca: '+(req.error?.message||'error de IndexedDB');};
+  }).catch(error=>{status.textContent=error.message||'No se pudo acceder a las grabaciones locales.';});
+})();
+</script>
+</body>
+</html>

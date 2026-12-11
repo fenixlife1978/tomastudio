@@ -68,6 +68,9 @@ export function useScreenRecorder() {
 
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [clips, setClips] = useState<RecordedClip[]>([]);
+  const [pendingSaveIds, setPendingSaveIds] = useState<string[]>([]);
+  const pendingSaveIdsRef = useRef<string[]>(pendingSaveIds);
+  pendingSaveIdsRef.current = pendingSaveIds;
   const [activeClipId, setActiveClipId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [displayCaptureBlockedInFrame, setDisplayCaptureBlockedInFrame] = useState<boolean>(() =>
@@ -92,16 +95,33 @@ export function useScreenRecorder() {
   const clipsRef = useRef<RecordedClip[]>(clips);
   clipsRef.current = clips;
 
-  // Load persisted recordings from IndexedDB on startup
+  // Load persisted recordings on startup and after a desktop import.
   useEffect(() => {
     let active = true;
-    void loadClipsFromDb().then((saved) => {
-      if (!active || saved.length === 0) return;
-      takeCounterRef.current = saved.length + 1;
-      setClips(saved);
-    });
+    const loadSaved = () => {
+      void loadClipsFromDb().then((saved) => {
+        if (!active) { saved.forEach((clip) => URL.revokeObjectURL(clip.url)); return; }
+        takeCounterRef.current = saved.length + 1;
+        setClips((previous) => {
+          const savedIds = new Set(saved.map((clip) => clip.id));
+          const pendingInMemory = previous.filter(
+            (clip) => pendingSaveIdsRef.current.includes(clip.id) && !savedIds.has(clip.id)
+          );
+          const retainedIds = new Set([...saved, ...pendingInMemory].map((clip) => clip.id));
+          previous.forEach((clip) => {
+            if (!retainedIds.has(clip.id)) URL.revokeObjectURL(clip.url);
+          });
+          return [...saved, ...pendingInMemory];
+        });
+      }).catch(() => {
+        if (active) setErrorMessage('No se pudieron cargar las grabaciones locales. Revisa la carpeta de videos de TomaStudio.');
+      });
+    };
+    loadSaved();
+    window.addEventListener('toma:recordings-imported', loadSaved);
     return () => {
       active = false;
+      window.removeEventListener('toma:recordings-imported', loadSaved);
     };
   }, []);
 
@@ -345,7 +365,7 @@ export function useScreenRecorder() {
     async (overrideSurface?: SourceSurface): Promise<MediaStream | null> => {
       if (!navigator.mediaDevices?.getDisplayMedia) {
         setErrorMessage(
-          'Tu navegador no admite la API de captura de pantalla (getDisplayMedia). Ábrelo en Chrome, Edge o Firefox en escritorio.'
+          'Este entorno no admite la captura de pantalla de escritorio.'
         );
         return null;
       }
@@ -366,6 +386,7 @@ export function useScreenRecorder() {
           frameRate,
           wantSysAudio
         );
+        if (window.tomaDesktop) await window.tomaDesktop.setCaptureSurface(targetSurface === 'window' ? 'window' : 'monitor');
         const stream = await navigator.mediaDevices.getDisplayMedia(options);
 
         setDisplayCaptureBlockedInFrame(false);
@@ -563,7 +584,13 @@ export function useScreenRecorder() {
             setClips((prev) => [newClip, ...prev]);
             setActiveClipId(newClip.id);
             setStatus('stopped');
-            void saveClipToDb(newClip);
+            void saveClipToDb(newClip).then(() => {
+              setPendingSaveIds((ids) => ids.filter((id) => id !== newClip.id));
+              setErrorMessage(null);
+            }).catch(() => {
+              setPendingSaveIds((ids) => ids.includes(newClip.id) ? ids : [...ids, newClip.id]);
+              setErrorMessage('La grabación sigue disponible en esta sesión, pero falta guardarla en el almacenamiento local. Puedes reintentar desde la biblioteca o descargar una copia.');
+            });
           });
         } else {
           setStatus('stopped');
@@ -682,31 +709,49 @@ export function useScreenRecorder() {
     document.body.removeChild(link);
   }, []);
 
-  const renameClip = useCallback((id: string, title: string) => {
-    setClips((prev) => prev.map((c) => (c.id === id ? { ...c, title } : c)));
-    void updateClipTitleInDb(id, title);
+  const retrySaveClip = useCallback(async (id: string) => {
+    const clip = clipsRef.current.find((item) => item.id === id);
+    if (!clip) {
+      setErrorMessage('La grabación ya no está disponible en esta sesión.');
+      return;
+    }
+    try {
+      await saveClipToDb(clip);
+      setPendingSaveIds((ids) => ids.filter((pendingId) => pendingId !== id));
+      setErrorMessage(null);
+    } catch {
+      setErrorMessage('No se pudo guardar la grabación. Comprueba el espacio disponible y vuelve a intentarlo o descarga una copia.');
+    }
   }, []);
 
-  const deleteClip = useCallback(
-    (id: string) => {
-      void deleteClipFromDb(id);
+  const renameClip = useCallback(async (id: string, title: string) => {
+    try {
+      await updateClipTitleInDb(id, title);
+      setClips((prev) => prev.map((clip) => (clip.id === id ? { ...clip, title } : clip)));
+      setErrorMessage(null);
+    } catch {
+      setErrorMessage('No se pudo guardar el nuevo nombre de la grabación.');
+    }
+  }, []);
+
+  const deleteClip = useCallback(async (id: string) => {
+    try {
+      await deleteClipFromDb(id);
       setClips((prev) => {
-        const target = prev.find((c) => c.id === id);
-        if (target) {
-          URL.revokeObjectURL(target.url);
-        }
-        const remaining = prev.filter((c) => c.id !== id);
+        const target = prev.find((clip) => clip.id === id);
+        if (target) URL.revokeObjectURL(target.url);
+        const remaining = prev.filter((clip) => clip.id !== id);
         if (activeClipId === id) {
           setActiveClipId(remaining[0]?.id ?? null);
-          if (remaining.length === 0) {
-            setStatus(screenStreamRef.current ? 'ready' : 'idle');
-          }
+          if (remaining.length === 0) setStatus(screenStreamRef.current ? 'ready' : 'idle');
         }
         return remaining;
       });
-    },
-    [activeClipId]
-  );
+      setErrorMessage(null);
+    } catch {
+      setErrorMessage('No se pudo eliminar la grabación del almacenamiento local.');
+    }
+  }, [activeClipId]);
 
   const returnToLiveView = useCallback(() => {
     setActiveClipId(null);
@@ -761,6 +806,8 @@ export function useScreenRecorder() {
     previewStream,
     elapsedMs,
     clips,
+    pendingSaveIds,
+    retrySaveClip,
     activeClip,
     setActiveClipId,
     errorMessage,

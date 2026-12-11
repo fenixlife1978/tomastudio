@@ -1,7 +1,6 @@
 import {
   AppWindow,
   Download,
-  Globe,
   Mic,
   MicOff,
   Monitor,
@@ -50,7 +49,6 @@ const SURFACE_OPTIONS: Array<{
 }> = [
   { id: 'monitor', label: 'Pantalla', hint: 'Todo el escritorio', Icon: Monitor },
   { id: 'window', label: 'Ventana', hint: 'Una aplicación', Icon: AppWindow },
-  { id: 'browser', label: 'Pestaña', hint: 'Pestaña web', Icon: Globe },
 ];
 
 export function SourceAudioPanel({
@@ -105,7 +103,7 @@ export function SourceAudioPanel({
           )}
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 p-1 bg-zinc-900/90 border border-zinc-800 rounded-lg mb-3">
+        <div className="grid grid-cols-2 gap-1.5 p-1 bg-zinc-900/90 border border-zinc-800 rounded-lg mb-3">
           {SURFACE_OPTIONS.map((option) => {
             const Icon = option.Icon;
             const isSelected = surface === option.id;
@@ -150,7 +148,7 @@ export function SourceAudioPanel({
           </div>
         ) : (
           <p className="mt-2.5 text-xs text-zinc-500 leading-relaxed">
-            Elige si deseas capturar toda tu pantalla, una ventana de aplicación o una pestaña del navegador.
+            Elige si deseas capturar toda tu pantalla o una ventana de aplicación.
           </p>
         )}
       </div>
@@ -242,7 +240,7 @@ export function SourceAudioPanel({
             >
               <span className="flex items-center gap-2.5 text-xs font-medium text-zinc-200">
                 <MonitorSpeaker className="w-4 h-4 text-zinc-400 shrink-0" />
-                <span>Audio del sistema / pestaña</span>
+                <span>Audio del sistema</span>
               </span>
               <input
                 type="checkbox"

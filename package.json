@@ -1,37 +1,83 @@
 {
-  "name": "react-example",
+  "name": "tomastudio-desktop",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
-    "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "dev": "vite --port=3000 --host=127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "desktop:dev": "concurrently -k \"vite --port=3000 --host=127.0.0.1\" \"wait-on http://127.0.0.1:3000 && cross-env ELECTRON_RENDERER_URL=http://127.0.0.1:3000 electron .\"",
+    "desktop": "electron .",
+    "dist": "node scripts/build-desktop.cjs",
+    "dist:win": "cross-env TOMASTUDIO_BUILD_TARGET=win node scripts/build-desktop.cjs",
+    "dist:mac": "cross-env TOMASTUDIO_BUILD_TARGET=mac node scripts/build-desktop.cjs",
+    "dist:linux": "cross-env TOMASTUDIO_BUILD_TARGET=linux node scripts/build-desktop.cjs",
+    "lint": "tsc --noEmit",
+    "postinstall": "electron-builder install-app-deps",
+    "builder:package": "electron-builder --publish never"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-react": "^6.1.1",
-    "lucide-react": "^0.546.0",
-    "react": "^19.0.1",
-    "react-dom": "^19.0.1",
-    "vite": "^8.3.0",
-    "express": "^4.21.2",
-    "dotenv": "^17.2.3",
-    "motion": "^12.23.24"
+    "better-sqlite3": "^13.2.0"
   },
   "devDependencies": {
-    "@types/express": "^4.17.21",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
+    "concurrently": "^9.2.1",
+    "cross-env": "^7.0.3",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.0.12",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
     "tailwindcss": "^4.3.3",
-    "tsx": "^4.21.0",
     "typescript": "^7.0.2",
-    "vite-plugin-pwa": "^2.0.0"
-  }
+    "vite": "^8.3.0",
+    "wait-on": "^8.0.3"
+  },
+  "build": {
+    "appId": "com.tomastudio.desktop",
+    "productName": "TomaStudio",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/better-sqlite3/**/*"
+    ],
+    "npmRebuild": true,
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "TomaStudio utiliza el micrófono únicamente cuando activas la grabación de voz.",
+        "NSAudioCaptureUsageDescription": "TomaStudio utiliza la captura de audio del sistema cuando activas esa opción."
+      }
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Utility",
+      "synopsis": "Grabador de pantalla para tutoriales"
+    }
+  },
+  "description": "Aplicación de escritorio para grabar pantalla y audio localmente.",
+  "desktopName": "com.tomastudio.desktop"
 }
