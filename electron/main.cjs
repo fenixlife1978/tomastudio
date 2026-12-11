@@ -228,9 +228,10 @@ function isTrustedAppUrl(value) {
   return value.split(/[?#]/, 1)[0] === packagedUrl || value.startsWith('http://127.0.0.1:3000/');
 }
 function configureDesktopCapture() {
-  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
     const trusted = isTrustedAppUrl(webContents.getURL());
-    callback(trusted && (permission === 'media' || permission === 'display-capture'));
+    const microphoneOnly = permission === 'media' && Array.isArray(details.mediaTypes) && details.mediaTypes.includes('audio') && !details.mediaTypes.includes('video');
+    callback(trusted && (microphoneOnly || permission === 'display-capture'));
   });
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
     if (!request.frame || request.frame !== request.frame.top || !isTrustedAppUrl(request.frame.url)) {
