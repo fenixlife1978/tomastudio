@@ -1,10 +1,16 @@
 const { contextBridge, ipcRenderer } = require('electron');
+let sessionToken = null;
 contextBridge.exposeInMainWorld('tomaDesktop', {
   authState: () => ipcRenderer.invoke('auth:state'),
   createFirstAdmin: (data) => ipcRenderer.invoke('auth:create-first-admin', data),
-  login: (data) => ipcRenderer.invoke('auth:login', data),
-  logout: (token) => ipcRenderer.invoke('auth:logout', token),
-  listAdmins: (token) => ipcRenderer.invoke('admins:list', token),
-  createAdmin: (token, data) => ipcRenderer.invoke('admins:create', token, data),
-  setAdminActive: (token, id, active) => ipcRenderer.invoke('admins:set-active', token, id, active)
+  login: async (data) => { const result = await ipcRenderer.invoke('auth:login', data); sessionToken = result.token; return result; },
+  logout: async () => { if (sessionToken) await ipcRenderer.invoke('auth:logout', sessionToken); sessionToken = null; return {success:true}; },
+  listAdmins: () => ipcRenderer.invoke('admins:list', sessionToken),
+  createAdmin: (data) => ipcRenderer.invoke('admins:create', sessionToken, data),
+  setAdminActive: (id, active) => ipcRenderer.invoke('admins:set-active', sessionToken, id, active),
+  listRecordings: () => ipcRenderer.invoke('recordings:list', sessionToken),
+  saveRecording: (metadata, bytes) => ipcRenderer.invoke('recordings:save', sessionToken, metadata, bytes),
+  readRecording: (id) => ipcRenderer.invoke('recordings:read', sessionToken, id),
+  renameRecording: (id, title) => ipcRenderer.invoke('recordings:rename', sessionToken, id, title),
+  deleteRecording: (id) => ipcRenderer.invoke('recordings:delete', sessionToken, id)
 });
