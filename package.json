@@ -35,7 +35,7 @@
     "autoprefixer": "^10.4.21",
     "concurrently": "^9.2.1",
     "cross-env": "^7.0.3",
-    "electron": "^36.0.0",
+    "electron": "^45.7.0",
     "electron-builder": "^26.0.12",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
