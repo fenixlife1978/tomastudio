@@ -4,7 +4,7 @@ declare global { interface Window { tomaDesktop?: {
  createBackup():Promise<{cancelled:boolean;path?:string}>;
  restoreBackup():Promise<{cancelled:boolean}>;
  createFirstAdmin(data:{fullName:string;username:string;password:string}):Promise<{success:boolean}>;
- login(data:{username:string;password:string}):Promise<{token:string;administrator:{id:number;fullName:string;username:string}}>;
+ login(data:{username:string;password:string}):Promise<{administrator:{id:number;fullName:string;username:string}}>;
  logout():Promise<{success:boolean}>;
  listAdmins():Promise<Array<{id:number;fullName:string;username:string;active:number;createdAt:string}>>;
  createAdmin(data:{fullName:string;username:string;password:string}):Promise<{success:boolean}>;

@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import App from '../App';
 
 type Admin = { id: number; fullName: string; username: string; active: number; createdAt: string };
-type Session = { token: string; administrator: { id: number; fullName: string; username: string } };
+type Session = { administrator: { id: number; fullName: string; username: string } };
 
 export default function DesktopGate() {
   const desktop = window.tomaDesktop;
@@ -63,7 +63,7 @@ export default function DesktopGate() {
     <App />
     {showAdmins && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4"><div className="w-full max-w-xl rounded-xl border border-zinc-700 bg-zinc-900 p-6">
       <div className="flex justify-between"><h2 className="text-lg font-semibold">Administradores</h2><button onClick={() => setShowAdmins(false)} className="text-zinc-400">Cerrar</button></div>
-      <form className="my-5 grid grid-cols-2 gap-2" onSubmit={async (e: FormEvent) => { e.preventDefault(); const f = e.currentTarget; const data = new FormData(f); try { await desktop.createAdmin({ fullName: String(data.get('fullName')), username: String(data.get('username')), password: String(data.get('password')) }); setAdmins(await desktop.listAdmins(session.token)); f.reset(); } catch (err) { setError(err instanceof Error ? err.message : 'Error'); } }}>
+      <form className="my-5 grid grid-cols-2 gap-2" onSubmit={async (e: FormEvent) => { e.preventDefault(); const f = e.currentTarget; const data = new FormData(f); try { await desktop.createAdmin({ fullName: String(data.get('fullName')), username: String(data.get('username')), password: String(data.get('password')) }); setAdmins(await desktop.listAdmins()); f.reset(); } catch (err) { setError(err instanceof Error ? err.message : 'Error'); } }}>
         <input name="fullName" required placeholder="Nombre completo" className="rounded bg-zinc-800 p-2 text-sm" />
         <input name="username" required placeholder="Usuario" className="rounded bg-zinc-800 p-2 text-sm" />
         <input name="password" required minLength={10} type="password" placeholder="Contraseña (10+)" className="rounded bg-zinc-800 p-2 text-sm" />
