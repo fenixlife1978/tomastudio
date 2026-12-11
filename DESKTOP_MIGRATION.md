@@ -5,6 +5,8 @@
 - React renderer runs with context isolation, sandbox enabled and Node integration disabled.
 - SQLite database is stored in Electron's per-user application data directory as `tomastudio.sqlite`.
 - Completed recordings are stored as files in the user's Videos/TomaStudio directory; SQLite stores metadata and local paths.
+- Desktop capture uses Electron's source picker for screens and application windows. Browser-tab capture is not offered in the desktop build.
+- System loopback audio is supported by Electron on Windows and macOS 14.2+ (macOS requires the packaged audio permission description); Linux system loopback is not currently enabled. Microphone capture remains a separate input.
 - Renderer persistence switches to Electron IPC in desktop mode; IndexedDB remains only as a compatibility fallback when the UI is opened outside Electron.
 
 ## First launch and administrator accounts
@@ -25,7 +27,7 @@
 ## Release blockers / validation still required
 - Run dependency installation, TypeScript validation, and production build on a supported Node version (CI validation is configured on Ubuntu).
 - Build and smoke-test Windows, macOS, and Linux packages; validate native `better-sqlite3` rebuild on each target.
-- Test display/audio capture on each target OS.
+- Test display/audio capture on each target OS, including macOS privacy prompts and the absence of system loopback on Linux.
 - Test database + media backup/restore and recovery after interrupted writes.
 - Add a migration/import path for existing IndexedDB clips before retiring the browser build.
 - Add session expiry/lock policy and complete the security review.
