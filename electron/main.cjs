@@ -142,6 +142,29 @@ ipcMain.handle('recordings:save',(_e,token,metadata,bytes)=>{
     .run({...metadata,filePath,hasAudio:metadata.hasAudio?1:0});
   audit(actorId,'RECORDING_SAVED',metadata.id);return {success:true};
 });
+ipcMain.handle('recordings:import',(_e,token,metadata,bytes)=>{
+  const actorId=requireSession(token);
+  const maxBytes=512*1024*1024;
+  if(!metadata||typeof metadata!=='object'||!(bytes instanceof Uint8Array)||bytes.byteLength===0||bytes.byteLength>maxBytes) throw new Error('El archivo de importación está vacío o supera el límite de 512 MB.');
+  const extension=metadata.extension;
+  const mimeType=metadata.mimeType;
+  if(!['webm','mp4'].includes(extension)||!['video/webm','video/mp4'].includes(mimeType)) throw new Error('Formato de video no admitido.');
+  const id='import-'+crypto.randomUUID();
+  const title=typeof metadata.title==='string'?metadata.title.trim().slice(0,160):'Grabación importada';
+  const durationMs=Number.isFinite(metadata.durationMs)?Math.max(0,Math.min(86400000,Math.floor(metadata.durationMs))):0;
+  const width=Number.isFinite(metadata.width)?Math.max(0,Math.min(16384,Math.floor(metadata.width))):0;
+  const height=Number.isFinite(metadata.height)?Math.max(0,Math.min(16384,Math.floor(metadata.height))):0;
+  const createdAt=Number.isFinite(metadata.createdAt)?Math.max(0,Math.min(Date.now(),Math.floor(metadata.createdAt))):Date.now();
+  const dir=recordingsDir();fs.mkdirSync(dir,{recursive:true});
+  const filePath=path.join(dir,id+'.'+extension);
+  fs.writeFileSync(filePath,Buffer.from(bytes));
+  try {
+    db.prepare('INSERT INTO recordings (id,title,file_path,mime_type,extension,duration_ms,size_bytes,width,height,has_audio,source_label,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id,title||'Grabación importada',filePath,mimeType,extension,durationMs,bytes.byteLength,width,height,metadata.hasAudio?1:0,typeof metadata.sourceLabel==='string'?metadata.sourceLabel.slice(0,160):'Importada',createdAt);
+    audit(actorId,'RECORDING_IMPORTED',id);
+  } catch(error) { fs.rmSync(filePath,{force:true}); throw error; }
+  return {success:true,id};
+});
 ipcMain.handle('recordings:read',(_e,token,id)=>{
   requireSession(token);const row=db.prepare('SELECT file_path AS filePath FROM recordings WHERE id=?').get(id);
   if(!row||!fs.existsSync(row.filePath))throw new Error('No se encontró el archivo de grabación.');
