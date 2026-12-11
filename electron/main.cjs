@@ -11,6 +11,8 @@ const loginFailures = new Map();
 const SESSION_IDLE_MS = 12 * 60 * 60 * 1000;
 const MAX_LOGIN_FAILURES = 5;
 const LOGIN_LOCK_MS = 30 * 1000;
+const LOGIN_FAILURE_TTL_MS = 30 * 60 * 1000;
+const MAX_LOGIN_FAILURE_ENTRIES = 10000;
 let captureSurfacePreference = 'monitor';
 const macKernelVersion = os.release().split('.').map(Number);
 const supportsMacSystemLoopback = process.platform === 'darwin' && (macKernelVersion[0] > 23 || (macKernelVersion[0] === 23 && macKernelVersion[1] >= 2));
@@ -57,6 +59,16 @@ function requireSession(token) {
   session.expiresAt = Date.now() + SESSION_IDLE_MS;
   return session.id;
 }
+function pruneLoginFailures(now) {
+  for (const [key, value] of loginFailures) {
+    if (now - (value.lastAttempt || 0) > LOGIN_FAILURE_TTL_MS) loginFailures.delete(key);
+  }
+  while (loginFailures.size > MAX_LOGIN_FAILURE_ENTRIES) {
+    const oldestKey = loginFailures.keys().next().value;
+    if (oldestKey === undefined) break;
+    loginFailures.delete(oldestKey);
+  }
+}
 function audit(adminId, action, details = '') {
   db.prepare('INSERT INTO audit_log (administrator_id, action, details) VALUES (?, ?, ?)').run(adminId, action, details);
 }
@@ -81,15 +93,17 @@ ipcMain.handle('auth:login', (_e,data) => {
   const username = String(data?.username || '').trim();
   const key = username.toLocaleLowerCase();
   const now = Date.now();
+  pruneLoginFailures(now);
   const attempt = loginFailures.get(key);
   if (attempt?.lockedUntil > now) throw new Error('Demasiados intentos. Espera 30 segundos antes de volver a intentar.');
   const a = db.prepare('SELECT * FROM administrators WHERE username=? COLLATE NOCASE AND active=1').get(username);
   const password = String(data?.password || '');
   const valid = a && password.length <= 256 ? verifyPassword(password,a.password_salt,a.password_hash) : false;
   if (!valid) {
-    const previousFailures = attempt?.lockedUntil && attempt.lockedUntil <= now ? 0 : (attempt?.count || 0);
+    const previousFailures = !attempt || now - (attempt.lastAttempt || 0) > LOGIN_FAILURE_TTL_MS || (attempt.lockedUntil && attempt.lockedUntil <= now) ? 0 : attempt.count;
     const failures = previousFailures + 1;
-    loginFailures.set(key, {count: failures, lockedUntil: failures >= MAX_LOGIN_FAILURES ? now + LOGIN_LOCK_MS : 0});
+    loginFailures.delete(key);
+    loginFailures.set(key, {count: failures, lockedUntil: failures >= MAX_LOGIN_FAILURES ? now + LOGIN_LOCK_MS : 0, lastAttempt: now});
     throw new Error('Usuario o contraseña incorrectos.');
   }
   loginFailures.delete(key);
@@ -175,12 +189,20 @@ ipcMain.handle('recordings:import',(_e,token,metadata,bytes)=>{
   const createdAt=Number.isFinite(metadata.createdAt)?Math.max(0,Math.min(Date.now(),Math.floor(metadata.createdAt))):Date.now();
   const dir=recordingsDir();fs.mkdirSync(dir,{recursive:true});
   const filePath=path.join(dir,id+'.'+extension);
-  fs.writeFileSync(filePath,Buffer.from(bytes));
+  const temporaryPath=filePath+'.tmp-'+crypto.randomUUID();
   try {
-    db.prepare('INSERT INTO recordings (id,title,file_path,mime_type,extension,duration_ms,size_bytes,width,height,has_audio,source_label,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(id,title||'Grabación importada',filePath,mimeType,extension,durationMs,bytes.byteLength,width,height,metadata.hasAudio?1:0,typeof metadata.sourceLabel==='string'?metadata.sourceLabel.slice(0,160):'Importada',createdAt);
-    audit(actorId,'RECORDING_IMPORTED',id);
-  } catch(error) { fs.rmSync(filePath,{force:true}); throw error; }
+    fs.writeFileSync(temporaryPath,Buffer.from(bytes),{flag:'wx'});
+    fs.renameSync(temporaryPath,filePath);
+    db.transaction(()=>{
+      db.prepare('INSERT INTO recordings (id,title,file_path,mime_type,extension,duration_ms,size_bytes,width,height,has_audio,source_label,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(id,title||'Grabación importada',filePath,mimeType,extension,durationMs,bytes.byteLength,width,height,metadata.hasAudio?1:0,typeof metadata.sourceLabel==='string'?metadata.sourceLabel.slice(0,160):'Importada',createdAt);
+      audit(actorId,'RECORDING_IMPORTED',id);
+    })();
+  } catch(error) {
+    fs.rmSync(temporaryPath,{force:true});
+    fs.rmSync(filePath,{force:true});
+    throw error;
+  }
   return {success:true,id};
 });
 ipcMain.handle('recordings:read',(_e,token,id)=>{
