@@ -69,6 +69,8 @@ export function useScreenRecorder() {
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [clips, setClips] = useState<RecordedClip[]>([]);
   const [pendingSaveIds, setPendingSaveIds] = useState<string[]>([]);
+  const pendingSaveIdsRef = useRef<string[]>(pendingSaveIds);
+  pendingSaveIdsRef.current = pendingSaveIds;
   const [activeClipId, setActiveClipId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [displayCaptureBlockedInFrame, setDisplayCaptureBlockedInFrame] = useState<boolean>(() =>
@@ -101,8 +103,15 @@ export function useScreenRecorder() {
         if (!active) { saved.forEach((clip) => URL.revokeObjectURL(clip.url)); return; }
         takeCounterRef.current = saved.length + 1;
         setClips((previous) => {
-          previous.forEach((clip) => URL.revokeObjectURL(clip.url));
-          return saved;
+          const savedIds = new Set(saved.map((clip) => clip.id));
+          const pendingInMemory = previous.filter(
+            (clip) => pendingSaveIdsRef.current.includes(clip.id) && !savedIds.has(clip.id)
+          );
+          const retainedIds = new Set([...saved, ...pendingInMemory].map((clip) => clip.id));
+          previous.forEach((clip) => {
+            if (!retainedIds.has(clip.id)) URL.revokeObjectURL(clip.url);
+          });
+          return [...saved, ...pendingInMemory];
         });
       }).catch(() => {
         if (active) setErrorMessage('No se pudieron cargar las grabaciones locales. Revisa la carpeta de videos de TomaStudio.');
