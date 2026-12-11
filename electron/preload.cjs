@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('tomaDesktop', {
  resetAdminPassword:(id,password)=>ipcRenderer.invoke('admins:reset-password',sessionToken,id,password),
  listRecordings:()=>ipcRenderer.invoke('recordings:list',sessionToken),
  saveRecording:(metadata,bytes)=>ipcRenderer.invoke('recordings:save',sessionToken,metadata,bytes),
+ importRecording:(metadata,bytes)=>ipcRenderer.invoke('recordings:import',sessionToken,metadata,bytes),
  readRecording:(id)=>ipcRenderer.invoke('recordings:read',sessionToken,id),
  renameRecording:(id,title)=>ipcRenderer.invoke('recordings:rename',sessionToken,id,title),
  deleteRecording:(id)=>ipcRenderer.invoke('recordings:delete',sessionToken,id)
