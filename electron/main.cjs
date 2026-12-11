@@ -5,6 +5,10 @@ const crypto = require('node:crypto');
 const Database = require('better-sqlite3');
 let db;
 const sessions = new Map();
+const loginFailures = new Map();
+const SESSION_IDLE_MS = 12 * 60 * 60 * 1000;
+const MAX_LOGIN_FAILURES = 5;
+const LOGIN_LOCK_MS = 30 * 1000;
 const recordingsDir = () => path.join(app.getPath('videos'), 'TomaStudio');
 
 function initializeDatabase() {
@@ -39,7 +43,15 @@ function verifyPassword(password, salt, expected) {
   const actual = crypto.scryptSync(password, salt, 64), stored = Buffer.from(expected, 'hex');
   return stored.length === actual.length && crypto.timingSafeEqual(stored, actual);
 }
-function requireSession(token) { const id=sessions.get(token); if(!id)throw new Error('Sesión no autorizada.'); const admin=db.prepare('SELECT active FROM administrators WHERE id=?').get(id); if(!admin||!admin.active){sessions.delete(token);throw new Error('La cuenta de administrador está desactivada.');} return id; }
+function requireSession(token) {
+  const session = sessions.get(token);
+  if (!session) throw new Error('Sesión no autorizada.');
+  if (session.expiresAt <= Date.now()) { sessions.delete(token); throw new Error('La sesión expiró. Inicia sesión nuevamente.'); }
+  const admin = db.prepare('SELECT active FROM administrators WHERE id=?').get(session.id);
+  if (!admin || !admin.active) { sessions.delete(token); throw new Error('La cuenta de administrador está desactivada.'); }
+  session.expiresAt = Date.now() + SESSION_IDLE_MS;
+  return session.id;
+}
 function audit(adminId, action, details = '') {
   db.prepare('INSERT INTO audit_log (administrator_id, action, details) VALUES (?, ?, ?)').run(adminId, action, details);
 }
@@ -50,15 +62,32 @@ function validateAdmin(data) {
 }
 ipcMain.handle('auth:state', () => ({ needsFirstAdmin: db.prepare('SELECT COUNT(*) AS count FROM administrators').get().count === 0 }));
 ipcMain.handle('auth:create-first-admin', (_e, data) => {
-  if (db.prepare('SELECT COUNT(*) AS count FROM administrators').get().count !== 0) throw new Error('La configuración inicial ya fue completada.');
-  validateAdmin(data); const c = hashPassword(data.password);
-  const result = db.prepare('INSERT INTO administrators (full_name,username,password_hash,password_salt) VALUES (?,?,?,?)').run(data.fullName.trim(),data.username.trim(),c.hash,c.salt);
-  audit(result.lastInsertRowid,'FIRST_ADMIN_CREATED'); return {success:true};
+  return db.transaction(() => {
+    if (db.prepare('SELECT COUNT(*) AS count FROM administrators').get().count !== 0) throw new Error('La configuración inicial ya fue completada.');
+    validateAdmin(data);
+    const c = hashPassword(data.password);
+    const result = db.prepare('INSERT INTO administrators (full_name,username,password_hash,password_salt) VALUES (?,?,?,?)').run(data.fullName.trim(),data.username.trim(),c.hash,c.salt);
+    audit(result.lastInsertRowid,'FIRST_ADMIN_CREATED');
+    return {success:true};
+  })();
 });
 ipcMain.handle('auth:login', (_e,data) => {
-  const a=db.prepare('SELECT * FROM administrators WHERE username=? COLLATE NOCASE AND active=1').get(String(data.username||'').trim());
-  if(!a||!verifyPassword(String(data.password||''),a.password_salt,a.password_hash)) throw new Error('Usuario o contraseña incorrectos.');
-  const token=crypto.randomBytes(32).toString('hex'); sessions.set(token,a.id); audit(a.id,'LOGIN');
+  const username = String(data?.username || '').trim();
+  const key = username.toLocaleLowerCase();
+  const now = Date.now();
+  const attempt = loginFailures.get(key);
+  if (attempt?.lockedUntil > now) throw new Error('Demasiados intentos. Espera 30 segundos antes de volver a intentar.');
+  const a = db.prepare('SELECT * FROM administrators WHERE username=? COLLATE NOCASE AND active=1').get(username);
+  const valid = a ? verifyPassword(String(data?.password || ''),a.password_salt,a.password_hash) : false;
+  if (!valid) {
+    const failures = (attempt?.count || 0) + 1;
+    loginFailures.set(key, {count: failures, lockedUntil: failures >= MAX_LOGIN_FAILURES ? now + LOGIN_LOCK_MS : 0});
+    throw new Error('Usuario o contraseña incorrectos.');
+  }
+  loginFailures.delete(key);
+  const token=crypto.randomBytes(32).toString('hex');
+  sessions.set(token,{id:a.id,expiresAt:now + SESSION_IDLE_MS});
+  audit(a.id,'LOGIN');
   return {token,administrator:{id:a.id,fullName:a.full_name,username:a.username}};
 });
 ipcMain.handle('auth:logout',(_e,token)=>{sessions.delete(token);return {success:true};});
