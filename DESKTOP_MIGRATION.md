@@ -19,6 +19,14 @@
 7. Initial administrator creation is executed in a SQLite transaction so two simultaneous first-run requests cannot create multiple initial accounts.
 8. Administrative and recording changes are written to the audit log with the ID of the signed-in administrator.
 
+## Migrating recordings from the previous browser version
+1. Keep the old browser profile and do not clear its site data. IndexedDB belongs to the original site origin and browser profile; the desktop app cannot read it directly.
+2. After the migration page is deployed on the same site origin, open `/export-legacy.html` in the same browser/profile that contains the old recordings. Export each clip to a `.toma-clip.json` file. The exporter reads the old `TomaStudioDB/clips` store and does not delete or modify source recordings.
+3. In the desktop app, sign in, open **Grabaciones**, choose **Importar archivo antiguo**, and select each exported file. Imported videos are copied into Videos/TomaStudio and indexed in SQLite. The import endpoint validates the session, media type, extension and size (512 MB maximum per clip), generates a new local ID and writes an audit event.
+4. Confirm the imported clips play and download before removing any old browser data. Keep the original browser data and exported files until verification is complete.
+
+The browser exporter and desktop importer use the `tomastudio-clip-v1` JSON format. Large recordings over 512 MB must be moved manually; the exporter intentionally does not attempt to load them into memory.
+
 ## Development and packaging
 - `npm run desktop:dev`: Vite + Electron.
 - Build each installer on its native OS: `npm run dist:win` on Windows, `npm run dist:mac` on macOS, or `npm run dist:linux` on Linux (AppImage; `.deb` is deferred until a maintainer contact is configured).
@@ -28,6 +36,6 @@
 - Complete the Windows, macOS, and Linux packaging matrix in CI, then install and smoke-test each generated package on its target OS.
 - Test display/audio capture on each target OS, including macOS privacy prompts and the absence of system loopback on Linux.
 - Test database + media backup/restore and recovery after interrupted writes.
-- Add a migration/import path for existing IndexedDB clips before retiring the browser build.
+- Smoke-test the legacy export/import flow with real IndexedDB clips, including duplicate imports, codec-qualified MIME types, large files and damaged JSON.
 - Complete the security review, including recovery and session-expiration behavior.
 - Validate update installation preserves the user-data database and media directory.
