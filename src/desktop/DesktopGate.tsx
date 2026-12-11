@@ -55,8 +55,8 @@ export default function DesktopGate() {
   return <div className="min-h-screen bg-[#09090B]">
     <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-5 py-2 text-xs">
       <span className="text-zinc-400">Sesión: <strong className="text-zinc-100">{session.administrator.fullName}</strong> · Administrador</span>
-      <div className="flex gap-3"><button onClick={async () => { try { const r=await desktop.createBackup(); if(!r.cancelled) setError('Respaldo guardado en: '+r.path); } catch(err) { setError(err instanceof Error?err.message:'No se pudo crear el respaldo.'); } }} className="text-zinc-300 hover:text-white">Crear respaldo</button>
-        <button onClick={async () => { if(window.confirm('Restaurar un respaldo reemplazará la base local y las grabaciones actuales. ¿Continuar?')) { try { const r=await desktop.restoreBackup(); if(!r.cancelled) window.location.reload(); } catch(err) { setError(err instanceof Error?err.message:'No se pudo restaurar.'); } } }} className="text-amber-300 hover:text-amber-200">Restaurar</button>
+      <div className="flex gap-3"><button onClick={async () => { try { const r=await desktop.createBackup(); if(!r.cancelled) window.alert('Respaldo guardado en:\n'+r.path); } catch(err) { window.alert(err instanceof Error?err.message:'No se pudo crear el respaldo.'); } }} className="text-zinc-300 hover:text-white">Crear respaldo</button>
+        <button onClick={async () => { if(window.confirm('Restaurar un respaldo reemplazará la base local y las grabaciones actuales. ¿Continuar?')) { try { const r=await desktop.restoreBackup(); if(!r.cancelled) window.location.reload(); } catch(err) { window.alert(err instanceof Error?err.message:'No se pudo restaurar.'); } } }} className="text-amber-300 hover:text-amber-200">Restaurar</button>
         <button onClick={async () => { setAdmins(await desktop.listAdmins()); setShowAdmins(true); }} className="text-violet-300 hover:text-violet-200">Administradores</button>
         <button onClick={async () => { await desktop.logout(); setSession(null); }} className="text-zinc-300 hover:text-white">Cerrar sesión</button></div>
     </div>

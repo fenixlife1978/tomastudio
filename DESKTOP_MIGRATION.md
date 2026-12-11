@@ -25,5 +25,5 @@
 - Test display/audio capture on each target OS.
 - Test database + media backup/restore and recovery after interrupted writes.
 - Add a migration/import path for existing IndexedDB clips before retiring the browser build.
-- Add admin password reset/change flow, session expiry/lock policy, and security review.
+- Add session expiry/lock policy and complete the security review.
 - Validate update installation preserves the user-data database and media directory.
