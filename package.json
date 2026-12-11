@@ -72,9 +72,12 @@
     },
     "linux": {
       "target": [
-        "AppImage",
-        "deb"
-      ]
+        "AppImage"
+      ],
+      "desktopName": "TomaStudio",
+      "category": "Utility",
+      "synopsis": "Grabador de pantalla para tutoriales"
     }
-  }
+  },
+  "description": "Aplicación de escritorio para grabar pantalla y audio localmente."
 }
