@@ -31,7 +31,7 @@
     button.disabled=true;button.textContent='Preparando…';
     try {
       const metadata={title:String(record.title||'Grabación antigua'),mimeType:String(record.mimeType||record.blob.type||'video/webm'),
-        extension:String(record.extension||'webm'),durationMs:Number(record.durationMs)||0,
+        extension:(()=>{const value=String(record.extension||'').replace(/^\\./,'').toLowerCase();return ['webm','mp4'].includes(value)?value:(String(record.blob.type||'').toLowerCase().includes('mp4')?'mp4':'webm');})(),durationMs:Number(record.durationMs)||0,
         width:Number(record.width)||0,height:Number(record.height)||0,hasAudio:Boolean(record.hasAudio),
         sourceLabel:String(record.sourceLabel||'Importada'),createdAt:Number(record.createdAt)||Date.now()};
       const metadataBytes=new TextEncoder().encode(JSON.stringify({format:'tomastudio-clip-v2',metadata}));
