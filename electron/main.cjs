@@ -135,7 +135,7 @@ ipcMain.handle('recordings:save',(_e,token,metadata,bytes)=>{
   if(!metadata||typeof metadata.id!=='string'||metadata.id.length>100||!/^[a-zA-Z0-9_-]+$/.test(metadata.id)||!(bytes instanceof Uint8Array)||bytes.byteLength===0)throw new Error('Datos de grabación inválidos.');
   const extension=metadata.extension;
   const mimeType=metadata.mimeType;
-  if(!['webm','mp4'].includes(extension)||typeof mimeType!=='string'||!/^video\\/(webm|mp4)(;.*)?$/i.test(mimeType)||!mimeType.toLowerCase().startsWith('video/'+extension))throw new Error('Formato de grabación no admitido.');
+  if(!['webm','mp4'].includes(extension)||typeof mimeType!=='string'||!/^video\/(webm|mp4)(;.*)?$/i.test(mimeType)||!mimeType.toLowerCase().startsWith('video/'+extension))throw new Error('Formato de grabación no admitido.');
   const title=typeof metadata.title==='string'?metadata.title.trim().slice(0,160):'Grabación';
   const durationMs=Number.isFinite(metadata.durationMs)?Math.max(0,Math.min(86400000,Math.floor(metadata.durationMs))):0;
   const width=Number.isFinite(metadata.width)?Math.max(0,Math.min(16384,Math.floor(metadata.width))):0;
