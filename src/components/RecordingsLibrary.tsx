@@ -33,7 +33,7 @@ function ImportLegacyClip() {
       if (payload?.format !== 'tomastudio-clip-v1' || typeof payload.dataBase64 !== 'string' || !payload.metadata) throw new Error('El archivo no es una exportación válida de TomaStudio.');
       const binary = atob(payload.dataBase64); if (!binary.length || binary.length > MAX_TRANSFER_BYTES) throw new Error('El video está vacío o supera 512 MB.');
       const bytes = new Uint8Array(binary.length); for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      await window.tomaDesktop.importRecording(payload.metadata, bytes); setMessage('Grabación importada. Actualizando biblioteca…'); window.location.reload();
+      await window.tomaDesktop.importRecording(payload.metadata, bytes); setMessage('Grabación importada correctamente.'); window.dispatchEvent(new Event('toma:recordings-imported'));
     } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo importar el archivo.'); }
     finally { setBusy(false); if (inputRef.current) inputRef.current.value = ''; }
   };
