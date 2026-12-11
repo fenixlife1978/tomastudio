@@ -21,7 +21,7 @@
 
 ## Development and packaging
 - `npm run desktop:dev`: Vite + Electron.
-- `npm run dist:win`, `npm run dist:mac`, `npm run dist:linux`: platform installers.
+- `npm run dist:win`, `npm run dist:mac`, `npm run dist:linux`: platform installers (Linux currently produces AppImage; `.deb` is deferred until a maintainer contact is configured).
 - No Vercel deployment, cloud database, remote authentication, or PWA service worker is used by the desktop startup path.
 
 ## Release blockers / validation still required
