@@ -254,7 +254,18 @@ ipcMain.handle('app:restore-backup',async(_e,token)=>{
 function isTrustedAppUrl(value) {
   if (typeof value !== 'string') return false;
   const packagedUrl = pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html')).href;
-  return value.split(/[?#]/, 1)[0] === packagedUrl || value.startsWith('http://127.0.0.1:3000/');
+  if (value.split(/[?#]/, 1)[0] === packagedUrl) return true;
+
+  // Only trust the Vite origin when explicitly running the desktop dev script.
+  // Packaged builds must never grant the preload bridge to arbitrary localhost pages.
+  if (process.env.ELECTRON_RENDERER_URL) {
+    try {
+      return new URL(value).origin === new URL(process.env.ELECTRON_RENDERER_URL).origin;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 function configureDesktopCapture() {
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
