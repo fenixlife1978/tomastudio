@@ -148,7 +148,7 @@ ipcMain.handle('recordings:import',(_e,token,metadata,bytes)=>{
   if(!metadata||typeof metadata!=='object'||!(bytes instanceof Uint8Array)||bytes.byteLength===0||bytes.byteLength>maxBytes) throw new Error('El archivo de importación está vacío o supera el límite de 512 MB.');
   const extension=metadata.extension;
   const mimeType=metadata.mimeType;
-  if(!['webm','mp4'].includes(extension)||!['video/webm','video/mp4'].includes(mimeType)) throw new Error('Formato de video no admitido.');
+  if(!['webm','mp4'].includes(extension)||typeof mimeType!=='string'||!/^video\/(webm|mp4)(;.*)?$/i.test(mimeType)||!mimeType.toLowerCase().startsWith('video/'+extension)) throw new Error('Formato de video no admitido.');
   const id='import-'+crypto.randomUUID();
   const title=typeof metadata.title==='string'?metadata.title.trim().slice(0,160):'Grabación importada';
   const durationMs=Number.isFinite(metadata.durationMs)?Math.max(0,Math.min(86400000,Math.floor(metadata.durationMs))):0;
