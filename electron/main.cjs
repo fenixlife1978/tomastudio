@@ -166,20 +166,40 @@ ipcMain.handle('app:restore-backup',async(_e,token)=>{
   const source=path.join(picked.filePaths[0],'tomastudio.sqlite');
   if(!fs.existsSync(source))throw new Error('La carpeta seleccionada no contiene tomastudio.sqlite.');
   const check=new Database(source,{readonly:true,fileMustExist:true});
-  try{const result=check.pragma('quick_check');if(!result.length||result[0].quick_check!=='ok')throw new Error('La base de datos del respaldo no superó la verificación.');}
-  finally{check.close();}
-  db.close();
+  let rows;
+  try {
+    const result=check.pragma('quick_check');
+    if(!result.length||result[0].quick_check!=='ok')throw new Error('La base de datos del respaldo no superó la verificación.');
+    rows=check.prepare('SELECT id,extension FROM recordings').all();
+    const backupMedia=path.join(picked.filePaths[0],'recordings');
+    for(const row of rows) {
+      if(typeof row.id!=='string'||!/^[a-zA-Z0-9_-]+$/.test(row.id)||!['webm','mp4'].includes(row.extension)) throw new Error('El respaldo contiene una grabación con datos de ruta inválidos.');
+      if(!fs.existsSync(path.join(backupMedia,row.id+'.'+row.extension))) throw new Error('Falta un archivo de video del respaldo: '+row.id+'.'+row.extension);
+    }
+  } finally { check.close(); }
   const dbPath=path.join(app.getPath('userData'),'tomastudio.sqlite');
-  for(const suffix of ['-wal','-shm']){const sidecar=dbPath+suffix;if(fs.existsSync(sidecar))fs.unlinkSync(sidecar);}
-  fs.copyFileSync(source,dbPath);
+  const stagedDb=dbPath+'.restore-'+process.pid;
+  fs.copyFileSync(source,stagedDb);
   const backupMedia=path.join(picked.filePaths[0],'recordings');
   const localMedia=recordingsDir();
-  fs.rmSync(localMedia,{recursive:true,force:true});
-  if(fs.existsSync(backupMedia))fs.cpSync(backupMedia,localMedia,{recursive:true});
-  sessions.clear();initializeDatabase();
-  const rows=db.prepare('SELECT id,extension FROM recordings').all();
-  const updatePath=db.prepare('UPDATE recordings SET file_path=? WHERE id=?');
-  for(const row of rows) updatePath.run(path.join(localMedia,row.id+'.'+row.extension),row.id);
+  const stagedMedia=localMedia+'.restore-'+process.pid;
+  fs.rmSync(stagedMedia,{recursive:true,force:true});
+  if(rows.length) fs.cpSync(backupMedia,stagedMedia,{recursive:true});
+  else fs.mkdirSync(stagedMedia,{recursive:true});
+  db.close();
+  try {
+    for(const suffix of ['-wal','-shm']){const sidecar=dbPath+suffix;if(fs.existsSync(sidecar))fs.unlinkSync(sidecar);}
+    fs.renameSync(stagedDb,dbPath);
+    fs.rmSync(localMedia,{recursive:true,force:true});
+    fs.renameSync(stagedMedia,localMedia);
+    sessions.clear();initializeDatabase();
+    const updatePath=db.prepare('UPDATE recordings SET file_path=? WHERE id=?');
+    for(const row of rows) updatePath.run(path.join(localMedia,row.id+'.'+row.extension),row.id);
+  } catch(error) {
+    fs.rmSync(stagedDb,{force:true});
+    fs.rmSync(stagedMedia,{recursive:true,force:true});
+    throw error;
+  }
   return {cancelled:false};
 });
 function createWindow(){
