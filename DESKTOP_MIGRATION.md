@@ -1,7 +1,7 @@
 # TomaStudio Desktop
 
 ## Architecture in this branch
-- Electron main process owns SQLite and privileged local file operations.
+- Electron 45.7.0 (supported stable line) main process owns SQLite and privileged local file operations.
 - React renderer runs with context isolation, sandbox enabled and Node integration disabled.
 - SQLite database is stored in Electron's per-user application data directory as `tomastudio.sqlite`.
 - Completed recordings are stored as files in the user's Videos/TomaStudio directory; SQLite stores metadata and local paths.
