@@ -206,8 +206,8 @@ ipcMain.handle('app:restore-backup',async(_e,token)=>{
     initializeDatabase();
     const updatePath=db.prepare('UPDATE recordings SET file_path=? WHERE id=?');
     for(const row of rows) updatePath.run(path.join(localMedia,row.id+'.'+row.extension),row.id);
-    fs.rmSync(previousDb,{force:true});
-    fs.rmSync(previousMedia,{recursive:true,force:true});
+    try { fs.rmSync(previousDb,{force:true}); } catch {}
+    try { fs.rmSync(previousMedia,{recursive:true,force:true}); } catch {}
     sessions.clear();
   } catch(error) {
     if(db){try{db.close();}catch{} db=undefined;}
