@@ -686,31 +686,34 @@ export function useScreenRecorder() {
     document.body.removeChild(link);
   }, []);
 
-  const renameClip = useCallback((id: string, title: string) => {
-    setClips((prev) => prev.map((c) => (c.id === id ? { ...c, title } : c)));
-    void updateClipTitleInDb(id, title);
+  const renameClip = useCallback(async (id: string, title: string) => {
+    try {
+      await updateClipTitleInDb(id, title);
+      setClips((prev) => prev.map((clip) => (clip.id === id ? { ...clip, title } : clip)));
+      setErrorMessage(null);
+    } catch {
+      setErrorMessage('No se pudo guardar el nuevo nombre de la grabación.');
+    }
   }, []);
 
-  const deleteClip = useCallback(
-    (id: string) => {
-      void deleteClipFromDb(id);
+  const deleteClip = useCallback(async (id: string) => {
+    try {
+      await deleteClipFromDb(id);
       setClips((prev) => {
-        const target = prev.find((c) => c.id === id);
-        if (target) {
-          URL.revokeObjectURL(target.url);
-        }
-        const remaining = prev.filter((c) => c.id !== id);
+        const target = prev.find((clip) => clip.id === id);
+        if (target) URL.revokeObjectURL(target.url);
+        const remaining = prev.filter((clip) => clip.id !== id);
         if (activeClipId === id) {
           setActiveClipId(remaining[0]?.id ?? null);
-          if (remaining.length === 0) {
-            setStatus(screenStreamRef.current ? 'ready' : 'idle');
-          }
+          if (remaining.length === 0) setStatus(screenStreamRef.current ? 'ready' : 'idle');
         }
         return remaining;
       });
-    },
-    [activeClipId]
-  );
+      setErrorMessage(null);
+    } catch {
+      setErrorMessage('No se pudo eliminar la grabación del almacenamiento local.');
+    }
+  }, [activeClipId]);
 
   const returnToLiveView = useCallback(() => {
     setActiveClipId(null);
