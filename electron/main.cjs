@@ -63,7 +63,7 @@ function audit(adminId, action, details = '') {
 function validateAdmin(data) {
   if (!data || typeof data.fullName !== 'string' || data.fullName.trim().length < 2) throw new Error('Indica el nombre completo.');
   if (typeof data.username !== 'string' || !/^[a-zA-Z0-9._-]{3,40}$/.test(data.username.trim())) throw new Error('El usuario debe tener entre 3 y 40 caracteres (letras, números, punto, guion o guion bajo).');
-  if (typeof data.password !== 'string' || data.password.length < 10) throw new Error('La contraseña debe tener al menos 10 caracteres.');
+  if (typeof data.password !== 'string' || data.password.length < 10 || data.password.length > 256) throw new Error('La contraseña debe tener entre 10 y 256 caracteres.');
 }
 ipcMain.handle('capture:set-surface', (_e, surface) => { if (!['monitor','window'].includes(surface)) throw new Error('Fuente de captura inválida.'); captureSurfacePreference = surface; return {success:true}; });
 ipcMain.handle('auth:state', () => ({ needsFirstAdmin: db.prepare('SELECT COUNT(*) AS count FROM administrators').get().count === 0 }));
@@ -84,7 +84,8 @@ ipcMain.handle('auth:login', (_e,data) => {
   const attempt = loginFailures.get(key);
   if (attempt?.lockedUntil > now) throw new Error('Demasiados intentos. Espera 30 segundos antes de volver a intentar.');
   const a = db.prepare('SELECT * FROM administrators WHERE username=? COLLATE NOCASE AND active=1').get(username);
-  const valid = a ? verifyPassword(String(data?.password || ''),a.password_salt,a.password_hash) : false;
+  const password = String(data?.password || '');
+  const valid = a && password.length <= 256 ? verifyPassword(password,a.password_salt,a.password_hash) : false;
   if (!valid) {
     const previousFailures = attempt?.lockedUntil && attempt.lockedUntil <= now ? 0 : (attempt?.count || 0);
     const failures = previousFailures + 1;
@@ -120,7 +121,7 @@ ipcMain.handle('admins:update',(_e,token,id,data)=>{
 });
 ipcMain.handle('admins:reset-password',(_e,token,id,password)=>{
   const actorId=requireSession(token);
-  if(!Number.isInteger(id)||typeof password!=='string'||password.length<10)throw new Error('La nueva contraseña debe tener al menos 10 caracteres.');
+  if(!Number.isInteger(id)||typeof password!=='string'||password.length<10||password.length>256)throw new Error('La nueva contraseña debe tener entre 10 y 256 caracteres.');
   const c=hashPassword(password);const result=db.prepare('UPDATE administrators SET password_hash=?,password_salt=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(c.hash,c.salt,id);
   if(!result.changes)throw new Error('Administrador no encontrado.');
   audit(actorId,'ADMIN_PASSWORD_RESET',String(id));return {success:true};
