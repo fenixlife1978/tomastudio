@@ -21,11 +21,11 @@
 
 ## Migrating recordings from the previous browser version
 1. Keep the old browser profile and do not clear its site data. IndexedDB belongs to the original site origin and browser profile; the desktop app cannot read it directly.
-2. After the migration page is deployed on the same site origin, open `/export-legacy.html` in the same browser/profile that contains the old recordings. Export each clip to a `.toma-clip.json` file. The exporter reads the old `TomaStudioDB/clips` store and does not delete or modify source recordings.
+2. After the migration page is deployed on the same site origin, open `/export-legacy.html` in the same browser/profile that contains the old recordings. Export each clip to a `.toma-clip` file. The binary format stores a small metadata header followed by the original video bytes, avoiding Base64 expansion and large temporary strings. The exporter reads the old `TomaStudioDB/clips` store and does not delete or modify source recordings.
 3. In the desktop app, sign in, open **Grabaciones**, choose **Importar archivo antiguo**, and select each exported file. Imported videos are copied into Videos/TomaStudio and indexed in SQLite. The import endpoint validates the session, media type, extension and size (512 MB maximum per clip), generates a new local ID and writes an audit event.
 4. Confirm the imported clips play and download before removing any old browser data. Keep the original browser data and exported files until verification is complete.
 
-The browser exporter and desktop importer use the `tomastudio-clip-v1` JSON format. Large recordings over 512 MB must be moved manually; the exporter intentionally does not attempt to load them into memory.
+New exports use the `tomastudio-clip-v2` binary format and append the video bytes directly; the desktop importer continues to accept earlier `tomastudio-clip-v1` Base64 JSON exports for compatibility. Large recordings over 512 MB must be moved manually.
 
 ## Development and packaging
 - `npm run desktop:dev`: Vite + Electron.
