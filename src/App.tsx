@@ -4,13 +4,11 @@ import { RecordingsLibrary } from './components/RecordingsLibrary';
 import { SourceAudioPanel } from './components/SourceAudioPanel';
 import { StudioStage } from './components/StudioStage';
 import { TopBar, WorkspaceView } from './components/TopBar';
-import { usePWAInstall } from './hooks/usePWAInstall';
 import { useScreenRecorder } from './hooks/useScreenRecorder';
 
 export default function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>('studio');
   const recorder = useScreenRecorder();
-  const pwa = usePWAInstall();
 
   // Keyboard shortcuts: Alt+R (record/stop), Alt+P (pause/resume)
   useEffect(() => {
@@ -77,8 +75,8 @@ export default function App() {
             sourceInfo={recorder.sourceInfo}
             onSelectSource={(surf) => void recorder.selectSource(surf)}
             onDisconnectSource={recorder.disconnectSource}
-            isInstallable={pwa.isInstallable && !pwa.isInstalled}
-            onInstallApp={() => void pwa.install()}
+            isInstallable={false}
+            onInstallApp={() => undefined}
           />
 
           <div className="flex-1 min-w-0 flex flex-col">

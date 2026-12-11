@@ -99,6 +99,8 @@ export function useScreenRecorder() {
       if (!active || saved.length === 0) return;
       takeCounterRef.current = saved.length + 1;
       setClips(saved);
+    }).catch(() => {
+      if (active) setErrorMessage('No se pudieron cargar las grabaciones locales. Revisa la carpeta de videos de TomaStudio.');
     });
     return () => {
       active = false;
@@ -563,7 +565,9 @@ export function useScreenRecorder() {
             setClips((prev) => [newClip, ...prev]);
             setActiveClipId(newClip.id);
             setStatus('stopped');
-            void saveClipToDb(newClip);
+            void saveClipToDb(newClip).catch(() => {
+              setErrorMessage('La grabación quedó disponible en esta sesión, pero no pudo guardarse en el almacenamiento local. Comprueba el espacio en disco.');
+            });
           });
         } else {
           setStatus('stopped');
