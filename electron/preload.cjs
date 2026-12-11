@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 let sessionToken = null;
 contextBridge.exposeInMainWorld('tomaDesktop', {
+ setCaptureSurface:(surface)=>ipcRenderer.invoke('capture:set-surface',surface),
  authState:()=>ipcRenderer.invoke('auth:state'),
  createBackup:()=>ipcRenderer.invoke('app:create-backup',sessionToken),
  restoreBackup:()=>ipcRenderer.invoke('app:restore-backup',sessionToken),
