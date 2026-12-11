@@ -93,37 +93,37 @@ ipcMain.handle('auth:login', (_e,data) => {
 ipcMain.handle('auth:logout',(_e,token)=>{sessions.delete(token);return {success:true};});
 ipcMain.handle('admins:list',(_e,token)=>{requireSession(token);return db.prepare('SELECT id,full_name AS fullName,username,active,created_at AS createdAt FROM administrators ORDER BY id').all();});
 ipcMain.handle('admins:create',(_e,token,data)=>{
-  requireSession(token);validateAdmin(data);const c=hashPassword(data.password);
+  const actorId=requireSession(token);validateAdmin(data);const c=hashPassword(data.password);
   const r=db.prepare('INSERT INTO administrators (full_name,username,password_hash,password_salt) VALUES (?,?,?,?)').run(data.fullName.trim(),data.username.trim(),c.hash,c.salt);
-  audit(null,'ADMIN_CREATED',String(r.lastInsertRowid));return {success:true};
+  audit(actorId,'ADMIN_CREATED',String(r.lastInsertRowid));return {success:true};
 });
 ipcMain.handle('admins:set-active',(_e,token,id,active)=>{
-  requireSession(token);if(!Number.isInteger(id)||typeof active!=='boolean')throw new Error('Solicitud inválida.');
+  const actorId=requireSession(token);if(!Number.isInteger(id)||typeof active!=='boolean')throw new Error('Solicitud inválida.');
   const target=db.prepare('SELECT active FROM administrators WHERE id=?').get(id);if(!target)throw new Error('Administrador no encontrado.');
   const activeCount=db.prepare('SELECT COUNT(*) AS count FROM administrators WHERE active=1').get().count;
   if(target.active&&!active&&activeCount<=1)throw new Error('Debe existir al menos un administrador activo.');
   db.prepare('UPDATE administrators SET active=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(active?1:0,id);
-  audit(null,active?'ADMIN_ACTIVATED':'ADMIN_DEACTIVATED',String(id));return {success:true};
+  audit(actorId,active?'ADMIN_ACTIVATED':'ADMIN_DEACTIVATED',String(id));return {success:true};
 });
 ipcMain.handle('admins:update',(_e,token,id,data)=>{
-  requireSession(token);
+  const actorId=requireSession(token);
   if(!Number.isInteger(id)||!data||typeof data.fullName!=='string'||data.fullName.trim().length<2||typeof data.username!=='string'||!/^[a-zA-Z0-9._-]{3,40}$/.test(data.username.trim()))throw new Error('Datos del administrador inválidos.');
   db.prepare('UPDATE administrators SET full_name=?,username=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(data.fullName.trim(),data.username.trim(),id);
-  audit(null,'ADMIN_UPDATED',String(id));return {success:true};
+  audit(actorId,'ADMIN_UPDATED',String(id));return {success:true};
 });
 ipcMain.handle('admins:reset-password',(_e,token,id,password)=>{
-  requireSession(token);
+  const actorId=requireSession(token);
   if(!Number.isInteger(id)||typeof password!=='string'||password.length<10)throw new Error('La nueva contraseña debe tener al menos 10 caracteres.');
   const c=hashPassword(password);const result=db.prepare('UPDATE administrators SET password_hash=?,password_salt=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(c.hash,c.salt,id);
   if(!result.changes)throw new Error('Administrador no encontrado.');
-  audit(null,'ADMIN_PASSWORD_RESET',String(id));return {success:true};
+  audit(actorId,'ADMIN_PASSWORD_RESET',String(id));return {success:true};
 });
 ipcMain.handle('recordings:list',(_e,token)=>{
   requireSession(token);
   return db.prepare('SELECT id,title,mime_type AS mimeType,extension,duration_ms AS durationMs,size_bytes AS sizeBytes,width,height,has_audio AS hasAudio,source_label AS sourceLabel,created_at AS createdAt FROM recordings ORDER BY created_at DESC').all();
 });
 ipcMain.handle('recordings:save',(_e,token,metadata,bytes)=>{
-  requireSession(token);
+  const actorId=requireSession(token);
   if(!metadata||typeof metadata.id!=='string'||!/^[a-zA-Z0-9_-]+$/.test(metadata.id)||!(bytes instanceof Uint8Array))throw new Error('Datos de grabación inválidos.');
   const dir=recordingsDir();fs.mkdirSync(dir,{recursive:true});
   const extension=['webm','mp4'].includes(metadata.extension)?metadata.extension:'webm';
@@ -132,20 +132,20 @@ ipcMain.handle('recordings:save',(_e,token,metadata,bytes)=>{
   db.prepare(`INSERT OR REPLACE INTO recordings (id,title,file_path,mime_type,extension,duration_ms,size_bytes,width,height,has_audio,source_label,created_at)
     VALUES (@id,@title,@filePath,@mimeType,@extension,@durationMs,@sizeBytes,@width,@height,@hasAudio,@sourceLabel,@createdAt)`)
     .run({...metadata,filePath,hasAudio:metadata.hasAudio?1:0});
-  audit(null,'RECORDING_SAVED',metadata.id);return {success:true};
+  audit(actorId,'RECORDING_SAVED',metadata.id);return {success:true};
 });
 ipcMain.handle('recordings:read',(_e,token,id)=>{
-  requireSession(token);const row=db.prepare('SELECT file_path AS filePath FROM recordings WHERE id=?').get(id);
+  const actorId=requireSession(token);const row=db.prepare('SELECT file_path AS filePath FROM recordings WHERE id=?').get(id);
   if(!row||!fs.existsSync(row.filePath))throw new Error('No se encontró el archivo de grabación.');
   return new Uint8Array(fs.readFileSync(row.filePath));
 });
 ipcMain.handle('recordings:rename',(_e,token,id,title)=>{
   requireSession(token);if(typeof title!=='string'||!title.trim())throw new Error('El título no puede estar vacío.');
-  db.prepare('UPDATE recordings SET title=? WHERE id=?').run(title.trim(),id);audit(null,'RECORDING_RENAMED',id);return {success:true};
+  db.prepare('UPDATE recordings SET title=? WHERE id=?').run(title.trim(),id);audit(actorId,'RECORDING_RENAMED',id);return {success:true};
 });
 ipcMain.handle('recordings:delete',(_e,token,id)=>{
   requireSession(token);const row=db.prepare('SELECT file_path AS filePath FROM recordings WHERE id=?').get(id);
-  if(row){if(fs.existsSync(row.filePath))fs.unlinkSync(row.filePath);db.prepare('DELETE FROM recordings WHERE id=?').run(id);audit(null,'RECORDING_DELETED',id);}
+  if(row){if(fs.existsSync(row.filePath))fs.unlinkSync(row.filePath);db.prepare('DELETE FROM recordings WHERE id=?').run(id);audit(actorId,'RECORDING_DELETED',id);}
   return {success:true};
 });
 ipcMain.handle('app:create-backup',async(_e,token)=>{
