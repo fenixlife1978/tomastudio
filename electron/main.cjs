@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const Database = require('better-sqlite3');
 let db;
-const sessions = new Set();
+const sessions = new Map();
 const recordingsDir = () => path.join(app.getPath('videos'), 'TomaStudio');
 
 function initializeDatabase() {
@@ -39,7 +39,7 @@ function verifyPassword(password, salt, expected) {
   const actual = crypto.scryptSync(password, salt, 64), stored = Buffer.from(expected, 'hex');
   return stored.length === actual.length && crypto.timingSafeEqual(stored, actual);
 }
-function requireSession(token) { if (!token || !sessions.has(token)) throw new Error('Sesión no autorizada.'); }
+function requireSession(token) { const id=sessions.get(token); if(!id)throw new Error('Sesión no autorizada.'); const admin=db.prepare('SELECT active FROM administrators WHERE id=?').get(id); if(!admin||!admin.active){sessions.delete(token);throw new Error('La cuenta de administrador está desactivada.');} return id; }
 function audit(adminId, action, details = '') {
   db.prepare('INSERT INTO audit_log (administrator_id, action, details) VALUES (?, ?, ?)').run(adminId, action, details);
 }
@@ -58,7 +58,7 @@ ipcMain.handle('auth:create-first-admin', (_e, data) => {
 ipcMain.handle('auth:login', (_e,data) => {
   const a=db.prepare('SELECT * FROM administrators WHERE username=? COLLATE NOCASE AND active=1').get(String(data.username||'').trim());
   if(!a||!verifyPassword(String(data.password||''),a.password_salt,a.password_hash)) throw new Error('Usuario o contraseña incorrectos.');
-  const token=crypto.randomBytes(32).toString('hex'); sessions.add(token); audit(a.id,'LOGIN');
+  const token=crypto.randomBytes(32).toString('hex'); sessions.set(token,a.id); audit(a.id,'LOGIN');
   return {token,administrator:{id:a.id,fullName:a.full_name,username:a.username}};
 });
 ipcMain.handle('auth:logout',(_e,token)=>{sessions.delete(token);return {success:true};});
@@ -148,6 +148,9 @@ ipcMain.handle('app:restore-backup',async(_e,token)=>{
   fs.rmSync(localMedia,{recursive:true,force:true});
   if(fs.existsSync(backupMedia))fs.cpSync(backupMedia,localMedia,{recursive:true});
   sessions.clear();initializeDatabase();
+  const rows=db.prepare('SELECT id,extension FROM recordings').all();
+  const updatePath=db.prepare('UPDATE recordings SET file_path=? WHERE id=?');
+  for(const row of rows) updatePath.run(path.join(localMedia,row.id+'.'+row.extension),row.id);
   return {cancelled:false};
 });
 function createWindow(){
