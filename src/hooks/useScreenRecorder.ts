@@ -68,6 +68,7 @@ export function useScreenRecorder() {
 
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [clips, setClips] = useState<RecordedClip[]>([]);
+  const [pendingSaveIds, setPendingSaveIds] = useState<string[]>([]);
   const [activeClipId, setActiveClipId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [displayCaptureBlockedInFrame, setDisplayCaptureBlockedInFrame] = useState<boolean>(() =>
@@ -574,8 +575,12 @@ export function useScreenRecorder() {
             setClips((prev) => [newClip, ...prev]);
             setActiveClipId(newClip.id);
             setStatus('stopped');
-            void saveClipToDb(newClip).catch(() => {
-              setErrorMessage('La grabación quedó disponible en esta sesión, pero no pudo guardarse en el almacenamiento local. Comprueba el espacio en disco.');
+            void saveClipToDb(newClip).then(() => {
+              setPendingSaveIds((ids) => ids.filter((id) => id !== newClip.id));
+              setErrorMessage(null);
+            }).catch(() => {
+              setPendingSaveIds((ids) => ids.includes(newClip.id) ? ids : [...ids, newClip.id]);
+              setErrorMessage('La grabación sigue disponible en esta sesión, pero falta guardarla en el almacenamiento local. Puedes reintentar desde la biblioteca o descargar una copia.');
             });
           });
         } else {
@@ -695,6 +700,21 @@ export function useScreenRecorder() {
     document.body.removeChild(link);
   }, []);
 
+  const retrySaveClip = useCallback(async (id: string) => {
+    const clip = clipsRef.current.find((item) => item.id === id);
+    if (!clip) {
+      setErrorMessage('La grabación ya no está disponible en esta sesión.');
+      return;
+    }
+    try {
+      await saveClipToDb(clip);
+      setPendingSaveIds((ids) => ids.filter((pendingId) => pendingId !== id));
+      setErrorMessage(null);
+    } catch {
+      setErrorMessage('No se pudo guardar la grabación. Comprueba el espacio disponible y vuelve a intentarlo o descarga una copia.');
+    }
+  }, []);
+
   const renameClip = useCallback(async (id: string, title: string) => {
     try {
       await updateClipTitleInDb(id, title);
@@ -777,6 +797,8 @@ export function useScreenRecorder() {
     previewStream,
     elapsedMs,
     clips,
+    pendingSaveIds,
+    retrySaveClip,
     activeClip,
     setActiveClipId,
     errorMessage,
