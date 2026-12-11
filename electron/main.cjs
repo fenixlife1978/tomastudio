@@ -9,6 +9,7 @@ const loginFailures = new Map();
 const SESSION_IDLE_MS = 12 * 60 * 60 * 1000;
 const MAX_LOGIN_FAILURES = 5;
 const LOGIN_LOCK_MS = 30 * 1000;
+let captureSurfacePreference = 'monitor';
 const recordingsDir = () => path.join(app.getPath('videos'), 'TomaStudio');
 
 function initializeDatabase() {
@@ -60,6 +61,7 @@ function validateAdmin(data) {
   if (typeof data.username !== 'string' || !/^[a-zA-Z0-9._-]{3,40}$/.test(data.username.trim())) throw new Error('El usuario debe tener entre 3 y 40 caracteres (letras, números, punto, guion o guion bajo).');
   if (typeof data.password !== 'string' || data.password.length < 10) throw new Error('La contraseña debe tener al menos 10 caracteres.');
 }
+ipcMain.handle('capture:set-surface', (_e, surface) => { if (!['monitor','window'].includes(surface)) throw new Error('Fuente de captura inválida.'); captureSurfacePreference = surface; return {success:true}; });
 ipcMain.handle('auth:state', () => ({ needsFirstAdmin: db.prepare('SELECT COUNT(*) AS count FROM administrators').get().count === 0 }));
 ipcMain.handle('auth:create-first-admin', (_e, data) => {
   return db.transaction(() => {
@@ -234,19 +236,22 @@ function configureDesktopCapture() {
         types: ['screen', 'window'],
         thumbnailSize: { width: 0, height: 0 },
       });
-      if (!sources.length) { callback(null); return; }
+      const preferredPrefix = captureSurfacePreference === 'window' ? 'window:' : 'screen:';
+      const preferredSources = sources.filter((source) => source.id.startsWith(preferredPrefix));
+      const choices = preferredSources.length ? preferredSources : sources;
+      if (!choices.length) { callback(null); return; }
       const owner = BrowserWindow.getFocusedWindow();
       const options = {
         type: 'question',
         title: 'Seleccionar fuente de grabación',
         message: 'Elige la pantalla o ventana que deseas grabar.',
-        buttons: [...sources.map((source) => source.name), 'Cancelar'],
-        cancelId: sources.length,
+        buttons: [...choices.map((source) => source.name), 'Cancelar'],
+        cancelId: choices.length,
         defaultId: 0,
         noLink: true,
       };
       const choice = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options);
-      const selected = sources[choice.response];
+      const selected = choices[choice.response];
       if (!selected) { callback(null); return; }
       const streams = { video: selected };
       if (request.audioRequested && (process.platform === 'win32' || process.platform === 'darwin')) {
