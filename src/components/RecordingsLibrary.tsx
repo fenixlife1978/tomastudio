@@ -55,6 +55,8 @@ interface RecordingsLibraryProps {
   onSelectClip: (id: string) => void;
   onDownloadClip: (clip: RecordedClip) => void;
   onDeleteClip: (id: string) => void;
+  pendingSaveIds: string[];
+  onRetrySaveClip: (id: string) => void;
   onStartNewRecording: () => void;
 }
 
@@ -64,6 +66,8 @@ export function RecordingsLibrary({
   onSelectClip,
   onDownloadClip,
   onDeleteClip,
+  pendingSaveIds,
+  onRetrySaveClip,
   onStartNewRecording,
 }: RecordingsLibraryProps) {
   if (clips.length === 0) {
@@ -165,9 +169,18 @@ export function RecordingsLibrary({
                 >
                   <FileDown className="h-3.5 w-3.5" /> Exportar
                 </button>
+                {pendingSaveIds.includes(clip.id) && (
+                  <button
+                    type="button"
+                    onClick={() => onRetrySaveClip(clip.id)}
+                    className="rounded-lg border border-amber-700/70 bg-amber-950/40 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-900/50"
+                  >
+                    Reintentar guardado
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => onDeleteClip(clip.id)}
+                  onClick={() => onDeleteClip(clip.id)
                   aria-label={`Eliminar ${clip.title}`}
                   className="p-1.5 rounded-lg border border-zinc-800 hover:border-red-900 hover:bg-red-950/40 text-zinc-400 hover:text-red-400 transition-colors cursor-pointer shrink-0"
                 >
