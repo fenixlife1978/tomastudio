@@ -13,5 +13,6 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: node --check electron/main.cjs && node --check electron/preload.cjs
       - run: npm run lint
       - run: npm run build
