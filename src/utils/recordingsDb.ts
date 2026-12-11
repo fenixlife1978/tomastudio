@@ -7,7 +7,7 @@ export async function saveClipToDb(clip:RecordedClip):Promise<void>{
  const db=await openDb();try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readwrite');tx.objectStore(STORE_NAME).put({...clip});tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}finally{db.close();}
 }
 export async function loadClipsFromDb():Promise<RecordedClip[]>{
- if(window.tomaDesktop){const rows=await window.tomaDesktop.listRecordings();return Promise.all(rows.map(async row=>{const bytes=await window.tomaDesktop!.readRecording(row.id);const blob=new Blob([bytes],{type:row.mimeType});return {...row,hasAudio:Boolean(row.hasAudio),blob,url:URL.createObjectURL(blob)};}));}
+ if(window.tomaDesktop){const rows=await window.tomaDesktop.listRecordings();return Promise.all(rows.map(async row=>{const bytes=await window.tomaDesktop!.readRecording(row.id);const blob=new Blob([bytes.slice().buffer as ArrayBuffer],{type:row.mimeType});return {...row,hasAudio:Boolean(row.hasAudio),blob,url:URL.createObjectURL(blob)};}));}
  const db=await openDb();try{const records=await new Promise<StoredClipRecord[]>((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readonly');const req=tx.objectStore(STORE_NAME).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});return records.sort((a,b)=>b.createdAt-a.createdAt).map(rec=>({...rec,url:URL.createObjectURL(rec.blob)}));}finally{db.close();}
 }
 export async function updateClipTitleInDb(id:string,title:string):Promise<void>{

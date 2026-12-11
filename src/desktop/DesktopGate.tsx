@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import App from '../App';
 
 type Admin = { id: number; fullName: string; username: string; active: number; createdAt: string };
@@ -89,6 +89,6 @@ export default function DesktopGate() {
 function Field({ label, value, onChange, type = 'text' }: { label: string; value: string; onChange: (v: string) => void; type?: string }) {
   return <label className="block text-sm text-zinc-300">{label}<input required type={type} value={value} onChange={e => onChange(e.target.value)} className="mt-1.5 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-3 text-white outline-none focus:border-violet-500" /></label>;
 }
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children }: { children: ReactNode }) {
   return <main className="flex min-h-screen items-center justify-center bg-[#09090B] p-6 text-white">{children}</main>;
 }
