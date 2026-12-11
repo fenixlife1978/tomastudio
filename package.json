@@ -13,7 +13,8 @@
     "dist:win": "npm run build && electron-builder --win",
     "dist:mac": "npm run build && electron-builder --mac",
     "dist:linux": "npm run build && electron-builder --linux",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "postinstall": "electron-builder install-app-deps"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -38,17 +39,39 @@
     "electron-builder": "^26.0.12",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
-    "wait-on": "^8.0.3"
+    "wait-on": "^8.0.3",
+    "electron-rebuild": "^3.2.9"
   },
   "build": {
     "appId": "com.tomastudio.desktop",
     "productName": "TomaStudio",
-    "directories": { "output": "release" },
-    "files": ["dist/**/*", "electron/**/*", "package.json"],
-    "asarUnpack": ["node_modules/better-sqlite3/**/*"],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/better-sqlite3/**/*"
+    ],
     "npmRebuild": true,
-    "win": { "target": ["nsis"] },
-    "mac": { "target": ["dmg"] },
-    "linux": { "target": ["AppImage", "deb"] }
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    }
   }
 }
