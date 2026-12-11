@@ -171,6 +171,8 @@ export default function App() {
           }}
           onDownloadClip={recorder.downloadClip}
           onDeleteClip={recorder.deleteClip}
+          pendingSaveIds={recorder.pendingSaveIds}
+          onRetrySaveClip={recorder.retrySaveClip}
           onStartNewRecording={() => setActiveView('studio')}
         />
       )}
