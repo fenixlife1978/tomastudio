@@ -275,8 +275,17 @@ ipcMain.handle('app:restore-backup',async(_e,token)=>{
   const previousMedia=localMedia+'.previous-'+process.pid;
   fs.rmSync(stagedMedia,{recursive:true,force:true});
   fs.rmSync(previousMedia,{recursive:true,force:true});
-  if(rows.length) fs.cpSync(backupMedia,stagedMedia,{recursive:true});
-  else fs.mkdirSync(stagedMedia,{recursive:true});
+  fs.mkdirSync(stagedMedia,{recursive:true});
+  for(const row of rows) {
+    const sourceFile=path.join(backupMedia,row.id+'.'+row.extension);
+    const fileInfo=fs.lstatSync(sourceFile);
+    if(!fileInfo.isFile()||fileInfo.isSymbolicLink()) {
+      fs.rmSync(stagedMedia,{recursive:true,force:true});
+      fs.rmSync(stagedDb,{force:true});
+      throw new Error('El respaldo contiene un archivo de video no válido: '+row.id+'.'+row.extension);
+    }
+    fs.copyFileSync(sourceFile,path.join(stagedMedia,row.id+'.'+row.extension),fs.constants.COPYFILE_EXCL);
+  }
   db.close();
   let previousDbMoved=false, previousMediaMoved=false, newDbMoved=false, newMediaMoved=false;
   try {
