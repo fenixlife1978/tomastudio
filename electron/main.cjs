@@ -210,7 +210,8 @@ ipcMain.handle('app:restore-backup',async(_e,token)=>{
     initializeDatabase();
     const updatePath=db.prepare('UPDATE recordings SET file_path=? WHERE id=?');
     for(const row of rows) updatePath.run(path.join(localMedia,row.id+'.'+row.extension),row.id);
-    audit(actorId,'BACKUP_RESTORED',path.basename(picked.filePaths[0]));
+    const restoredActor=db.prepare('SELECT id FROM administrators WHERE id=? AND active=1').get(actorId);
+    audit(restoredActor?actorId:null,'BACKUP_RESTORED',path.basename(picked.filePaths[0]));
     try { fs.rmSync(previousDb,{force:true}); } catch {}
     try { fs.rmSync(previousMedia,{recursive:true,force:true}); } catch {}
     sessions.clear();
