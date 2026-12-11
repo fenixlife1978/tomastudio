@@ -347,7 +347,7 @@ export function useScreenRecorder() {
     async (overrideSurface?: SourceSurface): Promise<MediaStream | null> => {
       if (!navigator.mediaDevices?.getDisplayMedia) {
         setErrorMessage(
-          'Tu navegador no admite la API de captura de pantalla (getDisplayMedia). Ábrelo en Chrome, Edge o Firefox en escritorio.'
+          'Este entorno no admite la captura de pantalla de escritorio.'
         );
         return null;
       }
@@ -368,6 +368,7 @@ export function useScreenRecorder() {
           frameRate,
           wantSysAudio
         );
+        if (window.tomaDesktop) await window.tomaDesktop.setCaptureSurface(targetSurface === 'window' ? 'window' : 'monitor');
         const stream = await navigator.mediaDevices.getDisplayMedia(options);
 
         setDisplayCaptureBlockedInFrame(false);
