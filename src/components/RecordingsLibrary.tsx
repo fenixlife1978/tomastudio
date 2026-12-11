@@ -1,6 +1,44 @@
-import { Download, Film, Play, Trash2 } from 'lucide-react';
+import { Download, Film, Play, Trash2, FileUp, FileDown } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { RecordedClip } from '../types/recorder';
 import { formatDuration, formatFileSize } from '../utils/media';
+
+const MAX_TRANSFER_BYTES = 512 * 1024 * 1024;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  return btoa(binary);
+}
+
+function exportLegacyClip(clip: RecordedClip) {
+  if (clip.blob.size > MAX_TRANSFER_BYTES) { window.alert('Esta grabación supera el límite de exportación de 512 MB. Descárgala manualmente.'); return; }
+  void clip.blob.arrayBuffer().then((buffer) => {
+    const payload = { format: 'tomastudio-clip-v1', metadata: { title: clip.title, mimeType: clip.mimeType, extension: clip.extension, durationMs: clip.durationMs, width: clip.width, height: clip.height, hasAudio: clip.hasAudio, sourceLabel: clip.sourceLabel, createdAt: clip.createdAt }, dataBase64: bytesToBase64(new Uint8Array(buffer)) };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload)], { type: 'application/json' }));
+    const link = document.createElement('a'); link.href = url; link.download = 'TomaStudio_' + clip.id + '.toma-clip.json'; link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }).catch(() => window.alert('No se pudo exportar la grabación.'));
+}
+
+function ImportLegacyClip() {
+  const [busy, setBusy] = useState(false); const [message, setMessage] = useState(''); const inputRef = useRef<HTMLInputElement>(null);
+  const importFile = async (file?: File) => {
+    if (!file) return; setBusy(true); setMessage('');
+    try {
+      if (!window.tomaDesktop) throw new Error('La importación está disponible en la aplicación de escritorio.');
+      if (file.size > MAX_TRANSFER_BYTES * 1.4) throw new Error('El archivo supera el límite de importación de 512 MB.');
+      const payload = JSON.parse(await file.text());
+      if (payload?.format !== 'tomastudio-clip-v1' || typeof payload.dataBase64 !== 'string' || !payload.metadata) throw new Error('El archivo no es una exportación válida de TomaStudio.');
+      const binary = atob(payload.dataBase64); if (!binary.length || binary.length > MAX_TRANSFER_BYTES) throw new Error('El video está vacío o supera 512 MB.');
+      const bytes = new Uint8Array(binary.length); for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      await window.tomaDesktop.importRecording(payload.metadata, bytes); setMessage('Grabación importada. Actualizando biblioteca…'); window.location.reload();
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'No se pudo importar el archivo.'); }
+    finally { setBusy(false); if (inputRef.current) inputRef.current.value = ''; }
+  };
+  return <div className='flex flex-col items-end gap-1'><input ref={inputRef} type='file' accept='.json,.toma-clip.json,application/json' className='hidden' onChange={(event) => void importFile(event.target.files?.[0])} /><button type='button' disabled={busy} onClick={() => inputRef.current?.click()} className='inline-flex items-center gap-1.5 rounded-lg border border-violet-700/60 bg-violet-950/40 px-3 py-1.5 text-xs font-medium text-violet-200 hover:bg-violet-900/50 disabled:opacity-50'><FileUp className='h-3.5 w-3.5' />{busy ? 'Importando…' : 'Importar archivo antiguo'}</button>{message && <p role='status' className='max-w-xs text-right text-[11px] text-zinc-400'>{message}</p>}</div>;
+}
 
 interface RecordingsLibraryProps {
   clips: RecordedClip[];
@@ -31,6 +69,7 @@ export function RecordingsLibrary({
         <p className="text-sm text-zinc-400 max-w-md mb-5">
           Cuando detengas una grabación de pantalla, aparecerá aquí lista para reproducir, renombrar o descargar.
         </p>
+        <ImportLegacyClip />
         <button
           type="button"
           onClick={onStartNewRecording}
@@ -51,9 +90,10 @@ export function RecordingsLibrary({
             Selecciona una toma para ver la vista previa en el reproductor o descargarla directamente.
           </p>
         </div>
+        <div className="flex items-center gap-3"><ImportLegacyClip />
         <span className="text-xs font-mono tabular-nums text-zinc-400">
           {clips.length} {clips.length === 1 ? 'video' : 'videos'}
-        </span>
+        </span></div>
       </div>
 
       <div className="divide-y divide-zinc-800/80 border border-zinc-800/80 rounded-xl bg-[#111114] overflow-hidden">
@@ -107,6 +147,14 @@ export function RecordingsLibrary({
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Descargar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportLegacyClip(clip)}
+                  title="Exportar para importar en TomaStudio de escritorio"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                >
+                  <FileDown className="h-3.5 w-3.5" /> Exportar
                 </button>
                 <button
                   type="button"
