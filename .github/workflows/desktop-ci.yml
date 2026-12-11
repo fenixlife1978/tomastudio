@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, desktop-sqlite-admin]
+    branches: [main]
 concurrency:
   group: desktop-validation-${{ github.ref }}
   cancel-in-progress: true
