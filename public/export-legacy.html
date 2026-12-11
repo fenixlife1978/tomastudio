@@ -15,7 +15,7 @@
 <body>
 <main>
   <h1>Exportar grabaciones antiguas de TomaStudio</h1>
-  <p>Esta herramienta lee la biblioteca local de este navegador (IndexedDB). Exporta cada video a un archivo <strong>.toma-clip.json</strong> y luego importa esos archivos desde la biblioteca de TomaStudio de escritorio. No elimina ni modifica las grabaciones originales.</p>
+  <p>Esta herramienta lee la biblioteca local de este navegador (IndexedDB). Exporta cada video a un archivo <strong>.toma-clip</strong> y luego importa esos archivos desde la biblioteca de TomaStudio de escritorio. No elimina ni modifica las grabaciones originales.</p>
   <p class="muted">Abre esta página en el mismo navegador, perfil y dirección web donde guardaste las grabaciones. Límite por video: 512 MB.</p>
   <div id="status">Buscando grabaciones locales…</div>
   <section id="clips"></section>
@@ -25,28 +25,25 @@
   const DB_NAME='TomaStudioDB', STORE='clips', LIMIT=512*1024*1024;
   const status=document.getElementById('status'), list=document.getElementById('clips');
   function formatSize(n){return n<1048576?(n/1024).toFixed(0)+' KB':(n/1048576).toFixed(1)+' MB';}
-  function toBase64(bytes){
-    let binary=''; const step=0x8000;
-    for(let i=0;i<bytes.length;i+=step) binary+=String.fromCharCode(...bytes.subarray(i,i+step));
-    return btoa(binary);
-  }
   function download(record,button){
     if(!record.blob || !(record.blob instanceof Blob)){status.textContent='No se pudo leer el archivo de video: '+record.title;return;}
     if(record.blob.size>LIMIT){status.textContent='La grabación supera 512 MB y no puede exportarse con esta herramienta: '+record.title;return;}
     button.disabled=true;button.textContent='Preparando…';
-    record.blob.arrayBuffer().then(buffer=>{
-      const payload={format:'tomastudio-clip-v1',metadata:{
-        title:String(record.title||'Grabación antigua'),mimeType:String(record.mimeType||record.blob.type||'video/webm'),
+    try {
+      const metadata={title:String(record.title||'Grabación antigua'),mimeType:String(record.mimeType||record.blob.type||'video/webm'),
         extension:String(record.extension||'webm'),durationMs:Number(record.durationMs)||0,
         width:Number(record.width)||0,height:Number(record.height)||0,hasAudio:Boolean(record.hasAudio),
-        sourceLabel:String(record.sourceLabel||'Importada'),createdAt:Number(record.createdAt)||Date.now()
-      },dataBase64:toBase64(new Uint8Array(buffer))};
-      const url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));
-      const a=document.createElement('a');a.href=url;a.download='TomaStudio_'+String(record.id).replace(/[^a-zA-Z0-9_-]/g,'_')+'.toma-clip.json';
+        sourceLabel:String(record.sourceLabel||'Importada'),createdAt:Number(record.createdAt)||Date.now()};
+      const metadataBytes=new TextEncoder().encode(JSON.stringify({format:'tomastudio-clip-v2',metadata}));
+      const header=new Uint8Array(4);new DataView(header.buffer).setUint32(0,metadataBytes.length);
+      const url=URL.createObjectURL(new Blob([header,metadataBytes,record.blob],{type:'application/octet-stream'}));
+      const a=document.createElement('a');a.href=url;a.download='TomaStudio_'+String(record.id).replace(/[^a-zA-Z0-9_-]/g,'_')+'.toma-clip';
       document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
       status.textContent='Exportación lista: '+record.title+'. Conserva el archivo para importarlo en el escritorio.';
       button.textContent='Exportar de nuevo';button.disabled=false;
-    }).catch(()=>{status.textContent='Falló la exportación de '+record.title;button.disabled=false;button.textContent='Reintentar exportación';});
+    } catch {
+      status.textContent='Falló la exportación de '+record.title;button.disabled=false;button.textContent='Reintentar exportación';
+    }
   }
   function openDb(){return new Promise((resolve,reject)=>{
     if(!('indexedDB' in window)){reject(new Error('IndexedDB no está disponible en este navegador.'));return;}
