@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 24
       - run: npm install
-      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --audit-level=high
       - run: node --check electron/main.cjs && node --check electron/preload.cjs
       - run: npm run lint
       - run: npm run build
