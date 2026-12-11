@@ -180,7 +180,7 @@ export function RecordingsLibrary({
                 )}
                 <button
                   type="button"
-                  onClick={() => onDeleteClip(clip.id)
+                  onClick={() => onDeleteClip(clip.id)}
                   aria-label={`Eliminar ${clip.title}`}
                   className="p-1.5 rounded-lg border border-zinc-800 hover:border-red-900 hover:bg-red-950/40 text-zinc-400 hover:text-red-400 transition-colors cursor-pointer shrink-0"
                 >
