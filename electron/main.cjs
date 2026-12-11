@@ -215,8 +215,23 @@ ipcMain.handle('recordings:rename',(_e,token,id,title)=>{
   db.prepare('UPDATE recordings SET title=? WHERE id=?').run(title.trim(),id);audit(actorId,'RECORDING_RENAMED',id);return {success:true};
 });
 ipcMain.handle('recordings:delete',(_e,token,id)=>{
-  const actorId=requireSession(token);const row=db.prepare('SELECT file_path AS filePath FROM recordings WHERE id=?').get(id);
-  if(row){if(fs.existsSync(row.filePath))fs.unlinkSync(row.filePath);db.prepare('DELETE FROM recordings WHERE id=?').run(id);audit(actorId,'RECORDING_DELETED',id);}
+  const actorId=requireSession(token);
+  if(typeof id!=='string'||id.length>100||!/^[a-zA-Z0-9_-]+$/.test(id))throw new Error('Identificador de grabación inválido.');
+  const row=db.prepare('SELECT file_path AS filePath FROM recordings WHERE id=?').get(id);
+  if(!row)return {success:true};
+  const quarantinePath=row.filePath+'.delete-'+crypto.randomUUID();
+  let moved=false;
+  try {
+    if(fs.existsSync(row.filePath)){fs.renameSync(row.filePath,quarantinePath);moved=true;}
+    db.transaction(()=>{
+      db.prepare('DELETE FROM recordings WHERE id=?').run(id);
+      audit(actorId,'RECORDING_DELETED',id);
+    })();
+  } catch(error) {
+    if(moved&&fs.existsSync(quarantinePath))fs.renameSync(quarantinePath,row.filePath);
+    throw error;
+  }
+  if(moved)fs.rmSync(quarantinePath,{force:true});
   return {success:true};
 });
 ipcMain.handle('app:create-backup',async(_e,token)=>{
